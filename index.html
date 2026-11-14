@@ -1496,7 +1496,7 @@
   <button class="start-btn" onclick="startBooth()"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="6 3 20 12 6 21 6 3" fill="currentColor"/></svg>Start session</button>
 
   <div class="home-foot" style="display:flex;align-items:center;justify-content:center;gap:12px;margin-top:4px">
-    <span style="font-size:0.6rem;color:var(--muted);letter-spacing:0.1em">v6.3</span>
+    <span style="font-size:0.6rem;color:var(--muted);letter-spacing:0.1em">v6.4</span>
   </div>
 </div>
 
@@ -4727,8 +4727,9 @@
     }
   }
 
-  // The GIF as an H.264 MP4 for the guest's QR code: same photos, filter and
-  // speed; loops until it lasts at least 3 s (Stories need a real clip).
+  // The GIF as an H.264 MP4 for the guest's QR code and the Telegram archive:
+  // same photos, filter and speed, at the photos' full resolution (the .gif is
+  // a small preview); loops until it lasts at least 3 s (Stories need a real clip).
   let _gifVideo = null; // { key, promise } — one per GIF version
   function _gifVideoBlob() {
     if (_gifVideo && _gifVideo.key === _gifKey) return _gifVideo.promise;
@@ -4739,7 +4740,9 @@
         // Older iPadOS without WebCodecs H.264: record the frames instead
         return _socialMp4((await _framesToMp4()).blob);
       }
-      const s = Math.min(1, 1080 / Math.max(CELL_W, CELL_H));
+      // Camera crop size (not the print cell size), at most 1080 px on the long edge
+      const first = await loadImg(photos[0]);
+      const s = Math.min(1080, Math.max(first.naturalWidth, first.naturalHeight)) / Math.max(CELL_W, CELL_H);
       const W = Math.round(CELL_W * s / 2) * 2, H = Math.round(CELL_H * s / 2) * 2; // H.264 needs even sizes
       const frames = [];
       for (const src of photos) { // filter each photo once, reuse for every loop
@@ -5147,9 +5150,30 @@
     if (!gifUrl) { console.warn('[telegram] no gifUrl yet, skipping upload'); return; }
     const key = _gifKey; // ignore the result if the GIF was replaced meanwhile
     const speed = { 200: 'Fast', 500: 'Medium', 1000: 'Slow' }[frameDelay] || 'Custom';
-    uploadToTelegram(gifUrl, 'image/gif', 'gif', { captionExtra: `GIF · ${speed} speed (${frameDelay / 1000} s per photo)` })
-      .then(res => { if (key === _gifKey) _tgMp4Result = res; console.log('[telegram] GIF uploaded → Telegram MP4'); })
-      .catch(e => console.warn('[telegram] GIF upload failed:', e.message));
+    const captionExtra = `GIF · ${speed} speed (${frameDelay / 1000} s per photo)`;
+    // HD: send the H.264 version at full photo resolution, not the 360 px .gif
+    // preview. Telegram turns every GIF into an MP4 anyway, so it still shows
+    // as a looping GIF. Older iPads that can't encode H.264 send the .gif.
+    (async () => {
+      let url = gifUrl, type = 'image/gif', ext = 'gif', hdUrl = null;
+      try {
+        const mb = await _loadMediabunny();
+        if (await mb.canEncodeVideo('avc')) {
+          const mp4 = await _gifVideoBlob();
+          if (key !== _gifKey) return; // a new speed/filter made a new GIF; it uploads itself
+          url = hdUrl = URL.createObjectURL(mp4); type = 'video/mp4'; ext = 'mp4';
+        }
+      } catch (e) { console.warn('[telegram] HD GIF unavailable, sending the preview GIF:', e.message); }
+      try {
+        const res = await uploadToTelegram(url, type, ext, { method: 'sendAnimation', captionExtra });
+        if (key === _gifKey) _tgMp4Result = res;
+        console.log('[telegram] GIF uploaded (' + ext + ')');
+      } catch (e) {
+        console.warn('[telegram] GIF upload failed:', e.message);
+      } finally {
+        if (hdUrl) URL.revokeObjectURL(hdUrl);
+      }
+    })();
   }
 
   /* Share GIF — uses pre-cached MP4 video for instant sharing on all platforms.

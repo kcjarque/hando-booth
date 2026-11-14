@@ -312,6 +312,18 @@ with sync_playwright() as p:
         gifmp4 = [b for e, b in pg.files if e == 'mp4']
         check('GIF video is a regular H.264 MP4 (not fragmented, moov first)', gifmp4 and mp4_ok(gifmp4[0], audio=False), mp4_info(gifmp4[0]) if gifmp4 else 'none')
         anim = [b for m, b in pg.tg_bodies if m == 'sendAnimation']
+        if anim:
+            import subprocess, tempfile
+            part = anim[0].split(b'name="animation"', 1)[1]
+            head, rest = part.split(b'\r\n\r\n', 1)
+            data = rest.split(b'\r\n--', 1)[0]
+            with tempfile.NamedTemporaryFile(suffix='.mp4') as f:
+                f.write(data); f.flush()
+                wh = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=codec_name,width,height', '-of', 'csv=p=0', f.name], capture_output=True, text=True).stdout.strip()
+            long_edge = pg.evaluate("(async () => { const i = await loadImg(photos[0]); return Math.min(1080, Math.max(i.naturalWidth, i.naturalHeight)); })()")
+            dims = [int(x) for x in wh.split(',')[1:3]] if wh.count(',') == 2 else [0, 0]
+            check('Telegram GIF is HD: H.264 at full photo resolution, not the 360 px preview',
+                  b'video/mp4' in head and wh.startswith('h264') and abs(max(dims) - long_edge) <= 2 and max(dims) > 360, f'{wh} (photo long edge {long_edge})')
         check('Telegram GIF caption says the speed', anim and b'Medium speed (0.5 s per photo)' in anim[0], anim[0].split(b'name="caption"')[-1].split(b'\r\n--')[0].decode('utf-8', 'replace').strip() if anim else 'no sendAnimation')
         check('QR codes fully on screen (portrait)', all(in_view(pg, sel) for sel in ('#qr-photo', '#qr-gif')))
         pg.set_viewport_size({'width': LANDSCAPE[0], 'height': LANDSCAPE[1]}); pg.wait_for_timeout(400)

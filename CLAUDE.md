@@ -114,6 +114,9 @@ If a filter is changed before a previous render completes, both renders run conc
 - **Sticker emojis** are admin-managed (`hb_sticker_emojis`, Admin → Look → Sticker Emojis; typed text is split into whole emojis with `Intl.Segmenter`).
 - **Google Drive removed** (admin card, uploads, `google-drive-upload.gs`). Telegram is the only operator archive. Old `hb_gdrive_*` keys may remain in localStorage and are ignored.
 
+### 33. v6.4 — HD GIF to Telegram (2026-11-14)
+- The .gif (`generateGif`, 360 px) is only the save-screen preview. Telegram now gets `_gifVideoBlob()` — H.264 at the photos' camera-crop size, max 1080 px long edge — via `sendAnimation` (shows as a looping GIF; Telegram stores GIFs as MP4 anyway). iPads that can't encode H.264 still send the .gif. The guest's GIF QR uses the same encode, so it got sharper too (it was capped at the print cell size).
+
 ---
 
 ## Architecture
