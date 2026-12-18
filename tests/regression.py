@@ -305,7 +305,8 @@ with sync_playwright() as p:
         pg.wait_for_function("document.querySelectorAll('#qr-photo canvas, #qr-gif canvas').length === 2", timeout=30000)
         qr = pg.evaluate('window.__qr')
         prefix = 'https://test.supabase.co/storage/v1/object/public/booth/'
-        check('photo + GIF QR point at public Supabase files (GIF as MP4 for Stories)', len(qr) == 2 and all(u.startswith(prefix) for u in qr) and qr[0].endswith('.jpg') and qr[1].endswith('.mp4'), str(qr))
+        save_gif = re.compile(re.escape(BASE.rstrip('/') + '/save.html?t=gif&f=') + r'\d{4}-\d{2}-\d{2}/[0-9a-f-]{36}\.mp4$')
+        check('photo QR is the public Supabase file; GIF QR opens the save page for its MP4', len(qr) == 2 and qr[0].startswith(prefix) and qr[0].endswith('.jpg') and save_gif.match(qr[1]), str(qr))
         check('no QR contains a Telegram URL or token', not any('telegram' in u or '/bot' in u for u in qr), str(qr))
         sb = [u for u in ups if u.startswith('supabase')]
         check('one guest-link upload each for photo and GIF', sorted(x.split(':')[2] for x in sb) == ['jpg', 'mp4'], str(sb))
@@ -366,7 +367,7 @@ with sync_playwright() as p:
         check('video QR fully on screen', in_view(pg, '#video-qr'))
         vids = [b for e, b in pg.files if e == 'mp4']
         check('recorded video re-packaged as a regular MP4 with audio (Instagram / Messenger)', vids and mp4_ok(vids[0], audio=True), mp4_info(vids[0]) if vids else 'none')
-        check('video QR is a public Supabase file', len(qr) == 1 and qr[0].startswith('https://test.supabase.co/storage/v1/object/public/booth/') and qr[0].rsplit('.', 1)[-1] in ('mp4', 'webm'), str(qr))
+        check('video QR opens the save page for its Supabase file', len(qr) == 1 and re.match(re.escape(BASE.rstrip('/') + '/save.html?t=video&f=') + r'\d{4}-\d{2}-\d{2}/[0-9a-f-]{36}\.(mp4|webm)$', qr[0]), str(qr))
         check('video archived to Telegram once, guest link once, nothing to Google Drive', len(vids) == 1 and sum(u.startswith('telegram:sendVideo') or u.startswith('telegram:sendDocument') for u in ups) == 1 and not any(u.startswith('drive') for u in ups), str(ups))
         pg.context.close()
 
@@ -525,6 +526,125 @@ with sync_playwright() as p:
         check('editor sticker bar uses the saved emoji list after reload', bar == lst, str(bar))
         check('admin has no Google Drive settings', pg.evaluate("!document.getElementById('admin-panel').textContent.includes('Google Drive') && !document.getElementById('gdrive-url')"))
         pg.context.close()
+
+    def tg_methods(pg):
+        return [m for m, _ in pg.tg_bodies]
+
+    def wait_tg(pg, want, secs=40):
+        for _ in range(secs * 2):
+            if all(m in tg_methods(pg) for m in want): return True
+            pg.wait_for_timeout(500)
+        return False
+
+    @scenario('v6.5 — Telegram outbox: Start over, outages, rate limits and reloads lose nothing')
+    def _():
+        # Guest taps Start over right after Get my photos (the GIF used to be lost)
+        pg = new_page(b)
+        pg.evaluate("setEventName('Santos Wedding'); 0")
+        start(pg, 'strip'); capture(pg)
+        pg.click('#preview .btn-warm[onclick="continueFlow()"]')
+        pg.wait_for_function("document.querySelector('.screen.active').id === 'gif-screen'")
+        pg.click('#gif-screen .btn-warm[onclick="doGetQR()"]'); pg.wait_for_timeout(300)
+        pg.click('#thankyou .btn-warm[onclick="startOver()"]')
+        check('Start over right away: photo and GIF still reach Telegram', wait_tg(pg, ['sendDocument', 'sendAnimation']), str(tg_methods(pg)))
+        doc = next(body for m, body in pg.tg_bodies if m == 'sendDocument')
+        check('event name on the caption and file name', b'Santos Wedding' in doc and b'filename="Santos-Wedding-' in doc, doc.split(b'name="caption"')[-1].split(b'\r\n--')[0].decode('utf-8', 'replace').strip())
+        pg.context.close()
+
+        # Telegram unreachable; the page is reloaded before it comes back
+        pg = new_page(b)
+        state = {'down': True}
+        def flaky(route):
+            if state['down']: route.abort('internetdisconnected'); return
+            m = route.request.url.rsplit('/', 1)[-1]
+            pg.tg_bodies.append((m, route.request.post_data_buffer or b''))
+            route.fulfill(status=200, content_type='application/json', body='{"ok":true,"result":{}}')
+        pg.unroute('https://api.telegram.org/**'); pg.route('https://api.telegram.org/**', flaky)
+        start(pg, 'strip'); capture(pg); to_save_screen(pg); pg.wait_for_timeout(3000)
+        waiting = pg.evaluate('_outboxAll().then(i => i.length)')
+        pg.reload(); pg.wait_for_timeout(500)
+        state['down'] = False
+        check(f'Telegram down: {waiting} files wait on the iPad, survive a reload, then send', waiting == 2 and wait_tg(pg, ['sendDocument', 'sendAnimation'], 20), str(tg_methods(pg)))
+        check('outbox empty once sent', pg.evaluate('_outboxAll().then(i => i.length)') == 0)
+        pg.context.close()
+
+        # Rate limited for a few seconds (Telegram 429 with retry_after)
+        pg = new_page(b)
+        import time as _t
+        until = {'t': 0}
+        def limited(route):
+            if _t.time() < until['t']:
+                route.fulfill(status=429, content_type='application/json', body='{"ok":false,"error_code":429,"description":"Too Many Requests: retry after 2","parameters":{"retry_after":2}}'); return
+            pg.tg_bodies.append((route.request.url.rsplit('/', 1)[-1], b''))
+            route.fulfill(status=200, content_type='application/json', body='{"ok":true,"result":{}}')
+        pg.unroute('https://api.telegram.org/**'); pg.route('https://api.telegram.org/**', limited)
+        start(pg, 'strip'); until['t'] = _t.time() + 5; capture(pg); to_save_screen(pg)
+        check('rate limited: waits as Telegram asks, then sends', wait_tg(pg, ['sendDocument', 'sendAnimation'], 30), str(tg_methods(pg)))
+        pg.context.close()
+
+    @scenario('v6.5 — event download: one ZIP for the whole event')
+    def _():
+        import io, zipfile
+        pg = new_page(b)
+        pg.evaluate("setEventName('Santos Wedding'); 0")
+        start(pg, 'strip'); capture(pg); to_save_screen(pg)
+        pg.wait_for_function("_event.files.length >= 2", timeout=30000)
+        files = pg.evaluate('_event.files.map(f => f.k)')
+        check('event lists every guest file from this iPad', files == ['photo', 'gif'], str(files))
+        pg.evaluate("sendEventDownload()")
+        wait_tg(pg, ['sendDocument'])
+        docs = [body for m, body in pg.tg_bodies if m == 'sendDocument' and b'Santos-Wedding-download.html' in body]
+        check('download file sent to Telegram', len(docs) == 1)
+        html = docs[0][docs[0].index(b'<!doctype'):docs[0].index(b'</html>') + 7].decode() if docs else ''
+        dl = pg.context.new_page()
+        served = {}
+        def sb(route):
+            ext = route.request.url.split('?')[0].rsplit('.', 1)[-1]
+            served[ext] = served.get(ext, 0) + 1
+            route.fulfill(status=200, content_type='video/mp4' if ext == 'mp4' else 'image/jpeg', body=b'x' * 64)
+        dl.route('https://test.supabase.co/**', sb)
+        dl.set_content(html, wait_until='load')
+        dl.wait_for_function("typeof JSZip !== 'undefined'", timeout=20000)
+        with dl.expect_download(timeout=30000) as d:
+            dl.click('#all')
+        names = sorted(n for n in zipfile.ZipFile(io.BytesIO(open(d.value.path(), 'rb').read())).namelist() if not n.endswith('/'))
+        check('Download all gives one ZIP with Photos/ and GIFs/', names == ['Santos-Wedding/GIFs/GIF-001.mp4', 'Santos-Wedding/Photos/Photo-001.jpg'], str(names))
+        pg.evaluate("window.confirm = () => true; startNewEvent(); 0")
+        check('Start a new event clears the list', pg.evaluate('_event.files.length') == 0 and pg.evaluate('_event.name') == '')
+        pg.context.close()
+
+    @scenario('v6.5 — guest save page: iPhone Save to Photos, Android download')
+    def _():
+        import subprocess, tempfile
+        with tempfile.NamedTemporaryFile(suffix='.mp4') as f:
+            subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=orange:s=160x120:d=1', '-pix_fmt', 'yuv420p', '-c:v', 'libx264', f.name], check=True)
+            clip = open(f.name, 'rb').read()
+        path = '2026-12-18/0df83587-e686-405e-b216-197da12cad56.mp4'
+        live = 'https://wdzsjgwhhohxlrzxojgq.supabase.co/storage/v1/object/public/booth/'
+        for device, kind in (('iPhone 13', 'gif'), ('Pixel 7', 'video')):
+            ctx = b.new_context(**p.devices[device])
+            ctx.add_init_script("navigator.canShare = () => true; navigator.share = async d => { window.__shared = d.files.map(f => [f.name, f.type, f.size]); };")
+            pg = ctx.new_page()
+            asked = []
+            def sb(route):
+                asked.append(route.request.url)
+                route.fulfill(status=200, content_type='video/mp4', body=clip)
+            pg.route(live + '**', sb)
+            pg.goto(BASE.rstrip('/') + f'/save.html?t={kind}&f={path}')
+            pg.wait_for_function("!document.getElementById('save').disabled", timeout=15000)
+            label = pg.inner_text('#save')
+            if device.startswith('iPhone'):
+                pg.click('#save'); pg.wait_for_timeout(300)
+                shared = pg.evaluate('window.__shared')
+                check('iPhone: Save to Photos opens the share sheet with the video file', label == 'Save to Photos' and shared and shared[0][:2] == ['PNG-Booth-GIF-2026-12-18.mp4', 'video/mp4'] and shared[0][2] == len(clip), f'{label} {shared}')
+            else:
+                pg.click('#save'); pg.wait_for_timeout(800)
+                check('Android: Download fetches the file as an attachment', label == 'Download' and any('?download=PNG-Booth-Video-2026-12-18.mp4' in u for u in asked), f'{label} {asked}')
+            ctx.close()
+        pg = b.new_page()
+        pg.goto(BASE.rstrip('/') + '/save.html?t=gif&f=../../secret.mp4')
+        check('save page refuses links outside the booth bucket', "doesn’t work" in pg.inner_text('h1') and pg.locator('#save').count() == 0, pg.inner_text('h1'))
+        pg.close()
 
     @scenario('H5 + M5 — brand and favicon')
     def _():

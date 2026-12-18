@@ -117,6 +117,12 @@ If a filter is changed before a previous render completes, both renders run conc
 ### 33. v6.4 — HD GIF to Telegram (2026-11-14)
 - The .gif (`generateGif`, 360 px) is only the save-screen preview. Telegram now gets `_gifVideoBlob()` — H.264 at the photos' camera-crop size, max 1080 px long edge — via `sendAnimation` (shows as a looping GIF; Telegram stores GIFs as MP4 anyway). iPads that can't encode H.264 still send the .gif. The guest's GIF QR uses the same encode, so it got sharper too (it was capped at the print cell size).
 
+### 34. v6.5 feedback round (2026-12-18)
+- **Telegram outbox** (`_tgArchive` → IndexedDB `pngbooth`/`tg-outbox` → `_tgPump` → `_tgSend`). Files used to be lost when a guest tapped Start over (the uploads read `compositeDataUrl` / `photos` / `_gifKey` after awaits, and reset cleared them) or when Telegram was unreachable for more than ~3 s (3 quick tries, then nothing). Now every archive copy is saved on the iPad first and sent one at a time until Telegram says ok: honours 429 `retry_after`, backs off to 60 s, retries on `online` / page visible / reload. Drops a file only on 413 or a repeated non-config 400. Admin → Telegram shows how many are waiting. Captions are fixed when the shot is taken.
+- **Snapshots, not globals, after an await**: `_gifJob()` (photos, filter, speed, cell size, layout, session) is taken when a GIF starts and passed to `_gifVideoBlob(job)`, `_sbGifLink(job)`, `_uploadGifToTelegram(blob, job)`; `_hdComposite()` captures the HD render promise + current composite for the photo uploads. Keep it that way for anything that runs after Start over.
+- **iPhone save page** `save.html?t=gif|video&f=YYYY-MM-DD/<uuid>.mp4`: GIF and video QR codes open it (`_guestQrUrl`). iOS gets Save to Photos (Web Share with the prefetched file → Save Video); other phones get a Supabase `?download=` attachment. Only paths in the `booth` bucket are accepted. The photo QR still points straight at the JPEG (long-press saves it on iPhone).
+- **Event download**: Admin → Sharing → Event. The name goes on every Telegram caption and file name. Each guest file this iPad uploads to Supabase is listed in `hb_event` (localStorage, per iPad). "Send event download to Telegram" sends `<event>-download.html`; opened on a computer, Download all fetches every file (CORS `*`) and saves one ZIP (JSZip 3.10.1 from cdnjs). No listing permission was added to the bucket.
+
 ---
 
 ## Architecture

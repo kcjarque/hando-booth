@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PNG Booth</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+  :root { --bg: #fdf6ee; --text: #2e1e08; --muted: #7c6544; --action: #a26a17; --brand-text: #905e14; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100dvh; background: var(--bg); color: var(--text);
+    font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    display: flex; flex-direction: column; align-items: center; padding: 24px 16px 32px;
+  }
+  .brand { color: var(--brand-text); font-weight: 800; letter-spacing: 0.02em; }
+  h1 { font-size: 1.5rem; margin: 2px 0 16px; text-align: center; }
+  .media { width: 100%; max-width: 480px; border-radius: 16px; overflow: hidden; background: #000; box-shadow: 0 6px 24px rgba(46, 30, 8, 0.12); }
+  .media video { display: block; width: 100%; height: auto; max-height: 62dvh; object-fit: contain; }
+  button {
+    margin-top: 20px; width: 100%; max-width: 480px; min-height: 56px; border: 0; border-radius: 16px;
+    background: var(--action); color: #fff; font: inherit; font-size: 1.1rem; font-weight: 700; cursor: pointer;
+  }
+  button:disabled { opacity: 0.6; cursor: default; }
+  .hint { color: var(--muted); margin: 12px 0 0; text-align: center; max-width: 480px; }
+</style>
+</head>
+<body>
+  <div class="brand">PNG Booth</div>
+  <h1 id="title">Your video</h1>
+  <div class="media" id="media"></div>
+  <button id="save" disabled>Getting your file…</button>
+  <p class="hint" id="hint"></p>
+<script>
+  // Guest page for a booth GIF or video (the QR code opens it). An iPhone
+  // plays a bare video link but gives no way to save it; the button here
+  // opens the share sheet, where "Save Video" puts it in Photos. Other
+  // phones get a normal download.
+  const BASE = 'https://wdzsjgwhhohxlrzxojgq.supabase.co/storage/v1/object/public/booth/';
+  const params = new URLSearchParams(location.search);
+  const path = params.get('f') || '';
+  const kind = params.get('t') === 'gif' ? 'gif' : 'video';
+  const match = /^\d{4}-\d{2}-\d{2}\/[0-9a-f-]{36}\.(mp4|webm)$/.exec(path);
+  const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const btn = document.getElementById('save'), hint = document.getElementById('hint');
+
+  function fail(text) {
+    document.getElementById('title').textContent = text;
+    document.getElementById('media').remove();
+    btn.remove();
+  }
+
+  if (!match) {
+    fail('This link doesn’t work. Please scan the QR code again.');
+  } else {
+    const url = BASE + path;
+    const name = `PNG-Booth-${kind === 'gif' ? 'GIF' : 'Video'}-${path.slice(0, 10)}.${match[1]}`;
+    const download = url + '?download=' + encodeURIComponent(name);
+    document.getElementById('title').textContent = kind === 'gif' ? 'Your GIF' : 'Your video';
+
+    const video = document.createElement('video');
+    Object.assign(video, { src: url, autoplay: true, muted: true, loop: true, playsInline: true, controls: kind === 'video' });
+    video.onerror = () => fail('This file isn’t available anymore.');
+    document.getElementById('media').appendChild(video);
+
+    // Fetch the file now: iOS only opens the share sheet straight from the tap
+    let file = null;
+    fetch(url)
+      .then(r => { if (!r.ok) throw new Error(r.status); return r.blob(); })
+      .then(blob => { file = new File([blob], name, { type: match[1] === 'webm' ? 'video/webm' : 'video/mp4' }); })
+      .catch(() => {})
+      .finally(() => {
+        const share = isIOS && file && navigator.canShare && navigator.canShare({ files: [file] });
+        btn.disabled = false;
+        btn.textContent = share ? 'Save to Photos' : 'Download';
+        hint.textContent = share ? 'Then tap “Save Video”.' : 'It saves to your phone’s downloads.';
+        btn.onclick = () => {
+          if (!share) { location.href = download; return; }
+          navigator.share({ files: [file] }).catch(e => { if (e.name !== 'AbortError') location.href = download; });
+        };
+      });
+  }
+</script>
+</body>
+</html>

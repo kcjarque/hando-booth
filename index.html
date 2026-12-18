@@ -1496,7 +1496,7 @@
   <button class="start-btn" onclick="startBooth()"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="6 3 20 12 6 21 6 3" fill="currentColor"/></svg>Start session</button>
 
   <div class="home-foot" style="display:flex;align-items:center;justify-content:center;gap:12px;margin-top:4px">
-    <span style="font-size:0.6rem;color:var(--muted);letter-spacing:0.1em">v6.4</span>
+    <span style="font-size:0.6rem;color:var(--muted);letter-spacing:0.1em">v6.5</span>
   </div>
 </div>
 
@@ -2007,6 +2007,17 @@
           </div>
           <div id="cf-list"></div>
         </div>
+        <!-- Event -->
+        <div class="admin-card">
+          <div class="admin-card-title">Event</div>
+          <p style="font-size:0.72rem;color:var(--muted);margin-bottom:10px;line-height:1.4">Name each event. The name goes on every Telegram caption and file name, and you can download the whole event at once.</p>
+          <label for="event-name" style="font-size:0.75rem;color:var(--text);font-weight:600;display:block;margin-bottom:4px">Event name</label>
+          <input type="text" id="event-name" placeholder="e.g. Santos Wedding" maxlength="60" oninput="setEventName(this.value)" style="width:100%;padding:10px 12px;border:1.5px solid var(--border);border-radius:8px;font-size:0.82rem;margin-bottom:8px;background:#fff;color:var(--text);box-sizing:border-box">
+          <p id="event-summary" style="font-size:0.72rem;color:var(--muted);margin-bottom:10px;line-height:1.4"></p>
+          <button id="event-send-btn" onclick="sendEventDownload()" class="delay-btn" style="width:100%;margin-bottom:8px">Send event download to Telegram</button>
+          <button onclick="startNewEvent()" class="delay-btn" style="width:100%">Start a new event</button>
+          <p style="font-size:0.68rem;color:var(--muted);margin-top:10px;line-height:1.4">Open the file from Telegram on a computer and click <strong>Download all</strong>: one ZIP with every photo, GIF and video this iPad took for the event.</p>
+        </div>
         <!-- Telegram Config -->
         <div class="admin-card">
           <div class="admin-card-title">Telegram</div>
@@ -2017,6 +2028,7 @@
           <input type="text" id="tg-chat-id" placeholder="-100123456789" oninput="saveTelegramConfig()" style="width:100%;padding:10px 12px;border:1.5px solid var(--border);border-radius:8px;font-size:0.82rem;margin-bottom:10px;background:#fff;color:var(--text);box-sizing:border-box">
           <p style="font-size:0.68rem;color:var(--muted);margin-bottom:10px;line-height:1.4">To find the Chat ID: add <strong>@raw_data_bot</strong> to your group, it will reply with the chat ID. Remove it after.</p>
           <button onclick="testTelegramConnection()" class="delay-btn" style="width:100%">Test Connection</button>
+          <p id="tg-outbox" role="status" style="font-size:0.72rem;color:var(--muted);margin-top:10px;line-height:1.4"></p>
         </div>
         <!-- Where photos go -->
         <div class="admin-card">
@@ -3714,8 +3726,7 @@
     slot.appendChild(btn);
   }
 
-  /* Guest QR for the recorded video → permanent Supabase link */
-  let _tgVideoResult = null;
+  /* Guest QR for the recorded video → save page for its permanent Supabase link */
   async function _renderVideoQR() {
     const slot = $('video-qr');
     if (!slot) return;
@@ -3724,7 +3735,7 @@
     try {
       const url = await _sbVideoLink();
       slot.innerHTML = '';
-      _renderQRInto(slot, url);
+      _renderQRInto(slot, _guestQrUrl(url, 'video'));
     } catch (e) {
       console.warn('[qr] video upload failed:', e.message, e);
       _qrRetry(slot, _renderVideoQR);
@@ -3736,33 +3747,9 @@
   function _archiveVideo() {
     if (!_recordedBlob || _archivedVideoBlob === _recordedBlob) return;
     _archivedVideoBlob = _recordedBlob;
-    if (_tgConfigured()) {
-      _uploadVideoToTelegram()
-        .then(res => { _tgVideoResult = res; })
-        .catch(e => console.warn('[telegram] video upload failed:', e.message));
-    }
-  }
-
-  /* Upload the recorded video to Telegram preserving audio.
-     Recording now uses baseline-profile H.264 (set in the MediaRecorder
-     mimeType selection) so the MP4 is widely compatible — that lets us
-     keep sendVideo (preserves audio) instead of sendAnimation (strips it).
-     For WebM (Android fallback) we use sendDocument so it's preserved
-     as-is. */
-  async function _uploadVideoToTelegram() {
-    if (!_recordedBlob) throw new Error('No video blob to upload');
+    // MP4 → sendVideo (keeps the sound); WebM → sendDocument (sendVideo won't take WebM)
     const isMp4 = (_recordedBlob.type || '').includes('mp4');
-    const ext = isMp4 ? 'mp4' : 'webm';
-    const mime = isMp4 ? 'video/mp4' : 'video/webm';
-    const blobUrl = URL.createObjectURL(_recordedBlob);
-    try {
-      // MP4 → sendVideo (audio + faststart preserved). WebM → sendDocument
-      // (sendVideo doesn't accept WebM; passthrough is the safest fallback).
-      const opts = isMp4 ? { method: 'sendVideo' } : { method: 'sendDocument' };
-      return await uploadToTelegram(blobUrl, mime, ext, opts);
-    } finally {
-      URL.revokeObjectURL(blobUrl);
-    }
+    _tgArchive(_recordedBlob, isMp4 ? 'sendVideo' : 'sendDocument', 'video', '', 'video');
   }
 
   function retakeVideo() {
@@ -3771,7 +3758,6 @@
     try { if (_recordedBlobUrl) URL.revokeObjectURL(_recordedBlobUrl); } catch {}
     _recordedBlobUrl = null;
     _recordedBlob = null;
-    _tgVideoResult = null;
     layout = 'video';
     startBooth();
   }
@@ -4305,12 +4291,11 @@
     }).catch(e => { console.warn('[render] HD render failed:', e); return null; });
   }
 
-  // Await the in-flight HD render (if any) so the caller is using the
-  // full-resolution composite, not the fast preview.
-  async function _ensureHDComposite() {
-    if (_hdRenderPromise) {
-      try { await _hdRenderPromise; } catch {}
-    }
+  // The full-resolution composite of the current version, captured now: a
+  // guest tapping Start over clears compositeDataUrl while uploads still run.
+  function _hdComposite() {
+    const hd = _hdRenderPromise, current = compositeDataUrl;
+    return (hd ? hd.catch(() => null) : Promise.resolve(null)).then(url => url || current);
   }
 
   /* ─── Filters ─────────────────────────────────────── */
@@ -4579,8 +4564,7 @@
   let _tgPhotoUploaded = false; // prevent double Telegram uploads
   // FIX (qr cache): keep the Telegram upload result so doGetQR can reuse it
   // instead of double-uploading the same media.
-  let _tgPhotoResult = null;
-  let _tgMp4Result = null;
+  let _tgGifQueued = null; // _gifKey of the last GIF put in the Telegram outbox
   let _uploadedPhotoVersion = -1; // _compositeVersion the uploads above belong to
   let _gifKey = null;             // photos + filter + delay the current GIF was made from
 
@@ -4596,9 +4580,6 @@
     _cachedMp4Blob = null;
     _recordedBlobUrl = null;
     _recordedBlob = null;
-    _tgPhotoResult = null;
-    _tgMp4Result = null;
-    _tgVideoResult = null;
     _tgPhotoUploaded = false;
     _uploadedPhotoVersion = -1;
     _gifKey = null;
@@ -4628,7 +4609,6 @@
       _gifKey = _currentGifKey();
       if (gifUrl) { try { URL.revokeObjectURL(gifUrl); } catch {} }
       gifUrl = null; _gifIsMp4 = false; _gifExt = 'gif'; _cachedMp4Blob = null;
-      _tgMp4Result = null;
       $('gif-img').src = ''; $('gif-img').style.opacity = '0';
       $('gif-spinner').classList.remove('hidden');
       generateGif();
@@ -4640,24 +4620,19 @@
     window.scrollTo(0, 0);
 
     // A changed composite (new filter, stickers, retake) is a new photo
-    if (_uploadedPhotoVersion !== _compositeVersion) {
-      _tgPhotoUploaded = false;
-      _tgPhotoResult = null;
-    }
-    // Wait for the HD render (kicked off after the preview on the previous
-    // screen) before uploading — otherwise the upload would carry the small
-    // preview and the print quality would be lost.
+    if (_uploadedPhotoVersion !== _compositeVersion) _tgPhotoUploaded = false;
+    // The HD render (kicked off after the preview on the previous screen) is
+    // what gets archived — the small preview would lose the print quality.
     if (compositeDataUrl && !_tgPhotoUploaded) {
       _tgPhotoUploaded = true;
       _uploadedPhotoVersion = _compositeVersion;
+      const src = _hdComposite(), shotLayout = layout;
       (async () => {
-        await _ensureHDComposite();
-        // sendDocument preserves full print resolution. sendPhoto would
-        // server-side downscale the image to ~1280px, destroying print quality.
-        uploadToTelegram(compositeDataUrl, 'image/png', 'png', { method: 'sendDocument' })
-          .then(res => { _tgPhotoResult = res; console.log('[telegram] photo uploaded (HD doc)'); })
-          .catch(e => { _tgPhotoUploaded = false; console.warn('[telegram] photo upload failed:', e.message); });
-      })();
+        const png = await (await fetch(await src)).blob();
+        const jpg = await _compressForTelegram(png);
+        // sendDocument keeps the full print resolution; sendPhoto downscales to ~1280 px
+        await _tgArchive(jpg && jpg.size < png.size ? jpg : png, 'sendDocument', 'photo', '', shotLayout);
+      })().catch(e => console.warn('[telegram] photo not archived:', e.message));
     }
     // Guest link — memoized per composite version, so this is a no-op on Back → Continue
     if (compositeDataUrl && _sbConfigured()) _sbPhotoLink().catch(() => {});
@@ -4672,7 +4647,6 @@
     document.querySelectorAll('.delay-btn[data-d]').forEach(b => b.classList.toggle('active', Number(b.dataset.d) === ms));
     // New speed = new GIF; the QR/upload must carry this one, not the old one
     _gifKey = _currentGifKey();
-    _tgMp4Result = null;
     gifUrl = null;
     generateGif();
   }
@@ -4731,27 +4705,27 @@
   // same photos, filter and speed, at the photos' full resolution (the .gif is
   // a small preview); loops until it lasts at least 3 s (Stories need a real clip).
   let _gifVideo = null; // { key, promise } — one per GIF version
-  function _gifVideoBlob() {
-    if (_gifVideo && _gifVideo.key === _gifKey) return _gifVideo.promise;
-    const entry = { key: _gifKey };
+  function _gifVideoBlob(job = _gifJob()) {
+    if (_gifVideo && _gifVideo.key === job.key) return _gifVideo.promise;
+    const entry = { key: job.key };
     entry.promise = (async () => {
       const mb = await _loadMediabunny();
       if (!(await mb.canEncodeVideo('avc'))) {
         // Older iPadOS without WebCodecs H.264: record the frames instead
-        return _socialMp4((await _framesToMp4()).blob);
+        return _socialMp4((await _framesToMp4(job.shots)).blob);
       }
       // Camera crop size (not the print cell size), at most 1080 px on the long edge
-      const first = await loadImg(photos[0]);
-      const s = Math.min(1080, Math.max(first.naturalWidth, first.naturalHeight)) / Math.max(CELL_W, CELL_H);
-      const W = Math.round(CELL_W * s / 2) * 2, H = Math.round(CELL_H * s / 2) * 2; // H.264 needs even sizes
+      const first = await loadImg(job.shots[0]);
+      const s = Math.min(1080, Math.max(first.naturalWidth, first.naturalHeight)) / Math.max(job.cw, job.ch);
+      const W = Math.round(job.cw * s / 2) * 2, H = Math.round(job.ch * s / 2) * 2; // H.264 needs even sizes
       const frames = [];
-      for (const src of photos) { // filter each photo once, reuse for every loop
+      for (const src of job.shots) { // filter each photo once, reuse for every loop
         const im = await loadImg(src);
         const fc = document.createElement('canvas'); fc.width = W; fc.height = H;
         const fx = fc.getContext('2d', { willReadFrequently: true });
         const k = Math.max(W / im.naturalWidth, H / im.naturalHeight);
         fx.drawImage(im, (W - im.naturalWidth * k) / 2, (H - im.naturalHeight * k) / 2, im.naturalWidth * k, im.naturalHeight * k);
-        applyPixelFilter(fx, W, H, activeFilter);
+        applyPixelFilter(fx, W, H, job.filter);
         frames.push(fc);
       }
       const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H;
@@ -4760,7 +4734,7 @@
       const source = new mb.CanvasSource(canvas, { codec: 'avc', bitrate: mb.QUALITY_HIGH });
       output.addVideoTrack(source, { frameRate: 30 });
       await output.start();
-      const d = frameDelay / 1000;
+      const d = job.delay / 1000;
       const loops = Math.max(2, Math.ceil(3 / (d * frames.length)));
       let t = 0;
       for (let l = 0; l < loops; l++) for (const f of frames) { cx.drawImage(f, 0, 0); await source.add(t, d); t += d; }
@@ -4771,10 +4745,18 @@
     return (_gifVideo = entry).promise;
   }
 
+  // One guest's GIF inputs, fixed when the GIF starts. Start over clears the
+  // session while the GIF (and its uploads) are still being made, and the
+  // archive copy must still go out with this guest's photos.
+  function _gifJob() {
+    return { key: _gifKey, sid: _sessionId, layout, shots: photos.slice(), filter: activeFilter, delay: frameDelay, cw: CELL_W, ch: CELL_H };
+  }
+
   async function generateGif() {
     const gen = ++_gifGen;
     const stale = () => gen !== _gifGen;
     gifWorking = true;
+    const job = _gifJob();
 
     const img     = $('gif-img');
     const spinner = $('gif-spinner');
@@ -4790,9 +4772,9 @@
     const _gifScale = Math.min(1, GIF_MAX / Math.max(CELL_W, CELL_H));
     const GIF_W = Math.round(CELL_W * _gifScale), GIF_H = Math.round(CELL_H * _gifScale);
 
-    console.log('[gif] starting gifenc generation', { iOS: _IS_IOS, GIF_W, GIF_H, frames: photos.length });
+    console.log('[gif] starting gifenc generation', { iOS: _IS_IOS, GIF_W, GIF_H, frames: job.shots.length });
 
-    if (!photos || photos.length < 1) {
+    if (job.shots.length < 1) {
       gifWorking = false;
       spinner.classList.add('hidden');
       lbl.textContent = 'No photos to make a GIF from';
@@ -4814,16 +4796,16 @@
       // Sequential load avoids the memory spike. loadImg() now waits for
       // img.decode() so we never draw a partially-decoded image.
       const loadedFrames = [];
-      for (let i = 0; i < photos.length; i++) {
+      for (let i = 0; i < job.shots.length; i++) {
         try {
-          const img = await loadImg(photos[i]);
+          const img = await loadImg(job.shots[i]);
           loadedFrames.push(img);
         } catch (e) {
           console.warn('[gif] photo', i, 'failed to load — skipping. Reason:', e);
         }
         if (stale()) return;
       }
-      console.log('[gif] encoding', loadedFrames.length, 'of', photos.length, 'photos');
+      console.log('[gif] encoding', loadedFrames.length, 'of', job.shots.length, 'photos');
 
       // FIX (Issue 3 — lag): use requestAnimationFrame instead of setTimeout(0)
       // and yield between each major step within a frame so the iOS main
@@ -4845,7 +4827,7 @@
           im.naturalWidth * s, im.naturalHeight * s
         );
         await yieldUI();
-        applyPixelFilter(fctx, GIF_W, GIF_H, activeFilter);
+        applyPixelFilter(fctx, GIF_W, GIF_H, job.filter);
         await yieldUI();
 
         const imageData = fctx.getImageData(0, 0, GIF_W, GIF_H);
@@ -4856,7 +4838,7 @@
 
         // Explicit repeat=0 on the FIRST frame ensures the Netscape
         // loop-extension block (infinite loop) is written.
-        const frameOpts = { palette, delay: frameDelay };
+        const frameOpts = { palette, delay: job.delay };
         if (i === 0) frameOpts.repeat = 0;
         gif.writeFrame(index, GIF_W, GIF_H, frameOpts);
         console.log('[gif] wrote frame', i + 1, 'of', loadedFrames.length);
@@ -4867,7 +4849,7 @@
         // photo, same delay) but Telegram's MP4 converter now treats the
         // last photo as having a held duration and includes it in the MP4.
         if (i === loadedFrames.length - 1) {
-          gif.writeFrame(index, GIF_W, GIF_H, { palette, delay: frameDelay });
+          gif.writeFrame(index, GIF_W, GIF_H, { palette, delay: job.delay });
           console.log('[gif] wrote hold-duplicate of frame', i + 1);
         }
       }
@@ -4879,6 +4861,12 @@
       const blob = new Blob([gif.bytes()], { type: 'image/gif' });
       console.log('[gif] gifenc success, size:', blob.size);
 
+      // Archive copy (Telegram) and guest link first: both go out even if the
+      // guest already tapped Start over, so the screen below may be gone.
+      _uploadGifToTelegram(blob, job);
+      if (_sbConfigured()) _sbGifLink(job).catch(() => {}); // QR ready before Get Photo
+      if (job.sid !== _sessionId) { gifWorking = false; return; }
+
       if (gifUrl) URL.revokeObjectURL(gifUrl);
       gifUrl = URL.createObjectURL(blob);
 
@@ -4889,12 +4877,6 @@
       img.src = gifUrl; img.style.opacity = '1';
       _gifIsMp4 = false;
       _gifExt = 'gif';
-
-      // Upload the GIF to Telegram immediately (background) so the QR is
-      // ready by the time the user taps Get Photo. Telegram re-encodes the
-      // GIF to a universally-shareable MP4 server-side.
-      _uploadGifToTelegram();
-      if (_sbConfigured()) _sbGifLink().catch(() => {}); // QR ready before Get Photo
 
 
     } catch (err) {
@@ -5038,7 +5020,7 @@
         const url = await getLink();
         if ($(slotId) !== slot) return; // screen was rebuilt meanwhile
         slot.innerHTML = '';
-        _renderQRInto(slot, url);
+        _renderQRInto(slot, _guestQrUrl(url, label === 'GIF' ? 'gif' : 'video'));
       } catch (e) {
         console.warn(`[qr] ${label} upload failed:`, e.message, e);
         _qrRetry(slot, () => fill(slotId, getLink, label));
@@ -5068,7 +5050,7 @@
   }
 
   /* Convert photo frames to MP4 video for sharing (Messenger strips GIF animation) */
-  function _framesToMp4() {
+  function _framesToMp4(shots = photos) {
     return new Promise(async (resolve, reject) => {
       try {
         // Cap MP4 dimensions to keep recording fast — scale down proportionally
@@ -5081,7 +5063,7 @@
 
         // Load all photo frames
         const frames = [];
-        for (const src of photos) {
+        for (const src of shots) {
           const img = await loadImg(src);
           frames.push(img);
         }
@@ -5145,34 +5127,21 @@
      MP4 due to its moov-at-end layout). We feed Telegram the GIF, not
      our MP4, because sendAnimation strictly validates MP4 input and
      rejects iPad-recorded files. */
-  function _uploadGifToTelegram() {
-    if (_tgMp4Result) return; // already uploaded
-    if (!gifUrl) { console.warn('[telegram] no gifUrl yet, skipping upload'); return; }
-    const key = _gifKey; // ignore the result if the GIF was replaced meanwhile
-    const speed = { 200: 'Fast', 500: 'Medium', 1000: 'Slow' }[frameDelay] || 'Custom';
-    const captionExtra = `GIF · ${speed} speed (${frameDelay / 1000} s per photo)`;
+  function _uploadGifToTelegram(gifBlob, job) {
+    if (!_tgConfigured() || _tgGifQueued === job.key) return; // once per GIF
+    _tgGifQueued = job.key;
+    const speed = { 200: 'Fast', 500: 'Medium', 1000: 'Slow' }[job.delay] || 'Custom';
+    const captionExtra = `GIF · ${speed} speed (${job.delay / 1000} s per photo)`;
     // HD: send the H.264 version at full photo resolution, not the 360 px .gif
     // preview. Telegram turns every GIF into an MP4 anyway, so it still shows
     // as a looping GIF. Older iPads that can't encode H.264 send the .gif.
     (async () => {
-      let url = gifUrl, type = 'image/gif', ext = 'gif', hdUrl = null;
+      let blob = gifBlob;
       try {
         const mb = await _loadMediabunny();
-        if (await mb.canEncodeVideo('avc')) {
-          const mp4 = await _gifVideoBlob();
-          if (key !== _gifKey) return; // a new speed/filter made a new GIF; it uploads itself
-          url = hdUrl = URL.createObjectURL(mp4); type = 'video/mp4'; ext = 'mp4';
-        }
+        if (await mb.canEncodeVideo('avc')) blob = await _gifVideoBlob(job);
       } catch (e) { console.warn('[telegram] HD GIF unavailable, sending the preview GIF:', e.message); }
-      try {
-        const res = await uploadToTelegram(url, type, ext, { method: 'sendAnimation', captionExtra });
-        if (key === _gifKey) _tgMp4Result = res;
-        console.log('[telegram] GIF uploaded (' + ext + ')');
-      } catch (e) {
-        console.warn('[telegram] GIF upload failed:', e.message);
-      } finally {
-        if (hdUrl) URL.revokeObjectURL(hdUrl);
-      }
+      await _tgArchive(blob, 'sendAnimation', 'gif', captionExtra, job.layout);
     })();
   }
 
@@ -5230,7 +5199,7 @@
     'Home Background': 'look', 'Button Color': 'look', 'Home Logo': 'look', 'Logo Size': 'look',
     'Custom Filters': 'look', 'Filters Shown to Guests': 'look', 'Custom Sticker Upload': 'look', 'Sticker Emojis': 'look',
     'Video Overlay': 'look', 'Overlay Templates': 'look', 'Custom Overlays': 'look',
-    'Telegram': 'sharing', 'Where photos go': 'sharing',
+    'Event': 'sharing', 'Telegram': 'sharing', 'Where photos go': 'sharing',
     'Layout Sizes': 'print'
   };
   function adminTab(name) {
@@ -5339,6 +5308,8 @@
     $('hlogo-picker').style.display = hlogoType==='custom' ? 'block' : 'none';
     renderAdminStickerList();
     renderAdminEmojiList();
+    renderAdminEvent();
+    _outboxAll().then(items => _tgOutboxStatus(items.length)).catch(() => {});
     renderVideoOverlayPreview();
     drawLayoutPreviews();
     renderColorSwatches();
@@ -5578,97 +5549,134 @@
 
   function _tgConfigured() { return !!(TELEGRAM_BOT_TOKEN && TELEGRAM_CHAT_ID); }
 
-  /**
-   * Upload a file (photo/GIF/video) to a Telegram chat.
-   * Returns a public download URL for the file (via Telegram's getFile API).
-   */
-  // opts.method may be 'sendPhoto' | 'sendAnimation' | 'sendVideo' | 'sendDocument'
-  // to override the auto-detected Telegram API method. Used when we want our
-  // GIF-as-MP4 to be re-encoded by Telegram into a universally-shareable
-  // baseline-profile faststart MP4 (sendAnimation does this; sendVideo passes through).
-  async function uploadToTelegram(dataUrl, contentType = 'image/png', ext = 'png', opts = {}) {
-    if (!_tgConfigured()) throw new Error('Telegram not configured');
-
-    // Convert dataUrl or blobUrl to a Blob
-    const res = await fetch(dataUrl);
-    let blob = await res.blob();
-    let filename = `booth-${Date.now()}-${Math.random().toString(36).slice(2,8)}.${ext}`;
-
-    // For photos: ALWAYS compress + downscale to JPEG. PNGs can be 2–5MB,
-    // and even sub-500KB images upload faster after downscale. The compressor
-    // is a noop if the image is already small enough.
-    if (/^image\/(png|jpe?g)/i.test(contentType) && blob.size > 100000) {
+  /* ─── Telegram outbox ─────────────────────────────────
+     Every archive copy (photo, GIF, video) is saved on the iPad first, in
+     IndexedDB, then sent one at a time until Telegram confirms it. A Wi-Fi
+     drop, a rate limit, a guest tapping Start over or a page reload used to
+     lose files after three quick tries; now they wait and go out as soon as
+     Telegram is reachable. */
+  const _OUTBOX = 'tg-outbox';
+  let _outboxDb = null;   // Promise<IDBDatabase | null>
+  let _outboxMem = [];    // only if IndexedDB is unavailable or full
+  function _outboxOpen() {
+    if (!_outboxDb) _outboxDb = new Promise(resolve => {
       try {
-        const jpegBlob = await _compressForTelegram(blob);
-        if (jpegBlob && jpegBlob.size < blob.size) {
-          blob = jpegBlob;
-          filename = filename.replace(/\.\w+$/, '.jpg');
-          contentType = 'image/jpeg';
-        }
-      } catch {}
-    }
+        const req = indexedDB.open('pngbooth', 1);
+        req.onupgradeneeded = () => req.result.createObjectStore(_OUTBOX, { keyPath: 'id', autoIncrement: true });
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => resolve(null);
+      } catch { resolve(null); }
+    });
+    return _outboxDb;
+  }
+  function _idb(db, mode, fn) {
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(_OUTBOX, mode);
+      const req = fn(tx.objectStore(_OUTBOX));
+      tx.oncomplete = () => resolve(req.result);
+      tx.onerror = tx.onabort = () => reject(tx.error);
+    });
+  }
+  async function _outboxAll() {
+    const db = await _outboxOpen();
+    return (db ? await _idb(db, 'readonly', st => st.getAll()) : []).concat(_outboxMem);
+  }
+  async function _outboxSave(item) { // add, or update a retried one
+    const db = await _outboxOpen();
+    if (db && typeof item.id !== 'string') return _idb(db, 'readwrite', st => st.put(item));
+    if (!_outboxMem.includes(item)) _outboxMem.push(Object.assign(item, { id: 'mem' + Date.now() + _outboxMem.length }));
+  }
+  async function _outboxDelete(item) {
+    if (typeof item.id === 'string') { _outboxMem = _outboxMem.filter(x => x !== item); return; }
+    const db = await _outboxOpen();
+    if (db) await _idb(db, 'readwrite', st => st.delete(item.id));
+  }
 
-    // Pick the right Telegram API method based on content type, unless overridden.
-    let method = 'sendDocument'; // fallback
-    let fieldName = 'document';
-    if (/^image\/png|^image\/jpe?g/i.test(contentType)) {
-      method = 'sendPhoto'; fieldName = 'photo';
-    } else if (/^image\/gif/i.test(contentType)) {
-      method = 'sendAnimation'; fieldName = 'animation';
-    } else if (/^video\//i.test(contentType)) {
-      method = 'sendVideo'; fieldName = 'video';
-    }
-    if (opts.method) {
-      method = opts.method;
-      fieldName = (
-        method === 'sendPhoto' ? 'photo' :
-        method === 'sendAnimation' ? 'animation' :
-        method === 'sendVideo' ? 'video' :
-        'document'
-      );
-    }
+  // The caption is fixed when the photo is taken, not when it finally goes out
+  function _tgCaption(extra, shotLayout) {
+    const labels = { single: 'Solo', double: 'Double', strip: 'Strip 3', mini: 'Mini', strip4: 'Strip 4', quad: 'Quad', video: 'Video' };
+    return [BRAND, _event.name, labels[shotLayout] || shotLayout, extra, new Date().toLocaleString()].filter(Boolean).join(' — ');
+  }
+  function _stamp() {
+    const d = new Date(), p = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+  }
 
+  // kind: photo | gif | video. method: the Telegram send method.
+  async function _tgArchive(blob, method, kind, extra, shotLayout) {
+    if (!_tgConfigured() || !blob) return;
+    const ext = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif', 'video/webm': 'webm' }[blob.type.split(';')[0]] || 'mp4';
+    const item = { method, blob, filename: `${_eventFilePrefix()}-${_stamp()}-${kind}.${ext}`, caption: _tgCaption(extra, shotLayout), tries: 0 };
+    try { await _outboxSave(item); }
+    catch (e) { console.warn('[telegram] outbox full, holding in memory:', e.message); delete item.id; _outboxMem.push(Object.assign(item, { id: 'mem' + Date.now() })); }
+    _tgPump();
+  }
+
+  // One send. Returns { ok } | { drop, why } | { why, retryAfter? }.
+  async function _tgSend(item) {
+    const field = { sendPhoto: 'photo', sendAnimation: 'animation', sendVideo: 'video' }[item.method] || 'document';
     const form = new FormData();
     form.append('chat_id', TELEGRAM_CHAT_ID);
-    form.append(fieldName, blob, filename);
-    const LAYOUT_LABELS_TG = { single: 'Solo', double: 'Double', strip: 'Strip 3', mini: 'Mini', strip4: 'Strip 4', quad: 'Quad', video: 'Video' };
-    const layoutLabel = LAYOUT_LABELS_TG[layout] || layout;
-    form.append('caption', BRAND + ' — ' + layoutLabel + (opts.captionExtra ? ' — ' + opts.captionExtra : '') + ' — ' + new Date().toLocaleString());
-
-    const apiUrl = `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/${method}`;
-
-    // FIX (telegram-retry): retry up to 3 times with backoff. The previous
-    // single-attempt path failed silently on flaky wifi — the user thought
-    // photos "sometimes don't send". Now: 3 attempts, exponential backoff,
-    // return the Telegram result object so callers can extract file_id.
-    const isVideo = /^video\//i.test(contentType);
-    const timeoutMs = isVideo ? 60000 : 30000;
-    const maxAttempts = 3;
-    let lastErr = null;
-    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-      const ac = new AbortController();
-      const timer = setTimeout(() => ac.abort(), timeoutMs);
-      try {
-        const r = await fetch(apiUrl, { method: 'POST', body: form, signal: ac.signal });
-        clearTimeout(timer);
-        const json = await r.json();
-        if (!json.ok) throw new Error(`Telegram ${method} failed: ${json.description || r.status}`);
-        console.log('[telegram] uploaded:', filename, Math.round(blob.size/1024) + 'KB',
-          attempt > 1 ? `(attempt ${attempt})` : '');
-        // Return the result so callers (e.g. doGetQR) can pull file_id for getFile.
-        return { ok: true, result: json.result, method, fieldName, filename };
-      } catch (err) {
-        clearTimeout(timer);
-        lastErr = err;
-        console.warn(`[telegram] upload attempt ${attempt}/${maxAttempts} failed:`, err.message);
-        if (attempt < maxAttempts) {
-          // Backoff: 1s, then 2s
-          await new Promise(r => setTimeout(r, attempt * 1000));
-        }
-      }
+    form.append(field, item.blob, item.filename);
+    if (item.caption) form.append('caption', item.caption);
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), 120000);
+    try {
+      const r = await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/${item.method}`, { method: 'POST', body: form, signal: ac.signal });
+      const json = await r.json().catch(() => ({}));
+      if (json.ok) return { ok: true };
+      const why = json.description || `HTTP ${r.status}`;
+      if (r.status === 429) return { retryAfter: (json.parameters && json.parameters.retry_after) || 5, why };
+      if (r.status === 413) return { drop: true, why }; // over Telegram's 50 MB limit
+      // A file Telegram rejects never goes through; a wrong token or chat waits for the fix in Admin
+      if (r.status === 400 && !/chat|bot|rights|member|token/i.test(why) && item.tries >= 2) return { drop: true, why };
+      return { why };
+    } catch (e) {
+      return { why: e.name === 'AbortError' ? 'timed out' : e.message };
+    } finally {
+      clearTimeout(timer);
     }
-    throw lastErr || new Error('Telegram upload failed after retries');
   }
+
+  let _tgPumping = false, _tgRetryTimer = null;
+  async function _tgPump() {
+    if (_tgPumping) return;
+    _tgPumping = true;
+    clearTimeout(_tgRetryTimer);
+    let retryIn = 0;
+    try {
+      while (_tgConfigured()) {
+        const items = await _outboxAll();
+        _tgOutboxStatus(items.length);
+        if (!items.length) break;
+        const item = items[0];
+        const res = await _tgSend(item);
+        if (res.ok || res.drop) {
+          if (res.drop) console.warn('[telegram] Telegram refused', item.filename, '-', res.why);
+          await _outboxDelete(item);
+          continue;
+        }
+        item.tries = (item.tries || 0) + 1;
+        await _outboxSave(item).catch(() => {});
+        console.warn('[telegram] will retry', item.filename, '-', res.why);
+        retryIn = res.retryAfter ? res.retryAfter * 1000 : Math.min(60000, 2000 * 2 ** Math.min(item.tries, 5));
+        break;
+      }
+    } catch (e) {
+      console.warn('[telegram] outbox error:', e.message);
+      retryIn = 10000;
+    } finally {
+      _tgPumping = false;
+    }
+    if (retryIn) _tgRetryTimer = setTimeout(_tgPump, retryIn);
+  }
+  function _tgOutboxStatus(n) {
+    const el = $('tg-outbox');
+    if (el) el.textContent = n ? `${n} file${n === 1 ? '' : 's'} waiting to send. They go out by themselves once Telegram is reachable.` : 'Everything has been sent to Telegram.';
+  }
+  window.addEventListener('online', () => _tgPump());
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) _tgPump(); });
+  setTimeout(_tgPump, 3000); // files left from before a reload
 
   // FIX (HD + fast): preserve FULL print resolution (no downscale) but convert
   // PNG → high-quality JPEG. A 1200×1800 (4×6 @ 300dpi) PNG is 2–5 MB; the same
@@ -5750,23 +5758,27 @@
   function _sbPhotoLink() {
     if (_sbPhoto && _sbPhoto.version === _compositeVersion) return _sbPhoto.promise;
     const entry = { version: _compositeVersion };
+    const src = _hdComposite(); // print-resolution, not the fast preview
     entry.promise = (async () => {
-      await _ensureHDComposite(); // print-resolution, not the fast preview
-      const png = await (await fetch(compositeDataUrl)).blob();
+      const png = await (await fetch(await src)).blob();
       const jpg = await _compressForTelegram(png); // full-res JPEG, 3–5× smaller
-      return jpg ? _sbUpload(jpg, 'image/jpeg', 'jpg') : _sbUpload(png, 'image/png', 'png');
+      const url = await (jpg ? _sbUpload(jpg, 'image/jpeg', 'jpg') : _sbUpload(png, 'image/png', 'png'));
+      _eventAdd('photo', url);
+      return url;
     })();
     entry.promise.catch(() => { if (_sbPhoto === entry) _sbPhoto = null; });
     return (_sbPhoto = entry).promise;
   }
-  function _sbGifLink() {
-    if (_sbGif && _sbGif.key === _gifKey) return _sbGif.promise;
-    const entry = { key: _gifKey };
+  function _sbGifLink(job = _gifJob()) {
+    if (_sbGif && _sbGif.key === job.key) return _sbGif.promise;
+    const entry = { key: job.key };
     entry.promise = (async () => {
       // Guests get the GIF as an MP4: Stories and Messenger import that as a
       // moving clip, while a .gif file arrives as a still image.
-      const mp4 = await _gifVideoBlob();
-      return _sbUpload(mp4, 'video/mp4', 'mp4');
+      const mp4 = await _gifVideoBlob(job);
+      const url = await _sbUpload(mp4, 'video/mp4', 'mp4');
+      _eventAdd('gif', url);
+      return url;
     })();
     entry.promise.catch(() => { if (_sbGif === entry) _sbGif = null; });
     return (_sbGif = entry).promise;
@@ -5775,9 +5787,130 @@
     if (_sbVideo && _sbVideo.blob === _recordedBlob) return _sbVideo.promise;
     const blob = _recordedBlob;
     const isMp4 = (blob.type || '').includes('mp4');
-    const entry = { blob, promise: _sbUpload(blob, isMp4 ? 'video/mp4' : 'video/webm', isMp4 ? 'mp4' : 'webm') };
+    const entry = { blob, promise: _sbUpload(blob, isMp4 ? 'video/mp4' : 'video/webm', isMp4 ? 'mp4' : 'webm')
+      .then(url => { _eventAdd('video', url); return url; }) };
     entry.promise.catch(() => { if (_sbVideo === entry) _sbVideo = null; });
     return (_sbVideo = entry).promise;
+  }
+
+  // Video QR codes open save.html: an iPhone only plays a bare video link and
+  // offers no way to save it, so that page adds a Save to Photos button.
+  function _guestQrUrl(url, kind) {
+    const m = /\/storage\/v1\/object\/public\/booth\/(\d{4}-\d{2}-\d{2}\/[0-9a-f-]{36}\.(?:mp4|webm))$/.exec(url);
+    return m ? new URL(`save.html?t=${kind}&f=${m[1]}`, location.href).href : url;
+  }
+
+  /* ─── Event ───────────────────────────────────────────
+     Every guest file this iPad puts in guest storage is listed under the
+     current event, so Admin can send one download file for the whole event
+     to Telegram. The list lives on this iPad; the event name also goes on
+     every Telegram caption and file name. */
+  let _event = { name: '', started: Date.now(), files: [] };
+  try { _event = JSON.parse(localStorage.getItem('hb_event')) || _event; } catch {}
+  function _eventSave() {
+    try { localStorage.setItem('hb_event', JSON.stringify(_event)); } catch {}
+    renderAdminEvent();
+  }
+  function _eventAdd(kind, url) {
+    _event.files.push({ k: kind, u: url, t: Date.now() });
+    _eventSave();
+  }
+  function _eventFilePrefix() {
+    const slug = _event.name.normalize('NFKD').replace(/[^\w\s-]/g, '').trim().replace(/\s+/g, '-').slice(0, 40);
+    return slug || FILE_PREFIX;
+  }
+  function setEventName(v) {
+    _event.name = v.trim().slice(0, 60);
+    _eventSave();
+  }
+  function startNewEvent() {
+    if (_event.files.length && !confirm(`Start a new event? This iPad's download list for "${_event.name || 'this event'}" (${_event.files.length} files) will be cleared. Everything already in Telegram stays there.`)) return;
+    _event = { name: '', started: Date.now(), files: [] };
+    _eventSave();
+    $('event-name').value = '';
+  }
+  function renderAdminEvent() {
+    const el = $('event-summary');
+    if (!el) return;
+    const n = k => _event.files.filter(f => f.k === k).length;
+    const since = new Date(_event.started).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    el.textContent = `On this iPad since ${since}: ${n('photo')} photos · ${n('gif')} GIFs · ${n('video')} videos`;
+    const input = $('event-name');
+    if (input && document.activeElement !== input) input.value = _event.name;
+  }
+  async function sendEventDownload() {
+    if (!_tgConfigured()) { notify('Set up Telegram first (Bot Token and Chat ID, below).'); return; }
+    if (!_event.files.length) { notify('No photos, GIFs or videos for this event yet.'); return; }
+    const btn = $('event-send-btn');
+    btn.disabled = true;
+    const res = await _tgSend({
+      method: 'sendDocument', tries: 0,
+      blob: new Blob([_eventDownloadHtml()], { type: 'text/html' }),
+      filename: `${_eventFilePrefix()}-download.html`,
+      caption: `${BRAND} — ${_event.name || 'Event'} — ${_event.files.length} files from this iPad. Open this on a computer and click Download all.`
+    });
+    btn.disabled = false;
+    notify(res.ok ? 'Sent to Telegram. Open the file on a computer and click Download all.' : 'Could not send to Telegram: ' + res.why);
+  }
+  // A small page the operator opens on a computer: Download all → one ZIP.
+  function _eventDownloadHtml() {
+    const title = _event.name || BRAND + ' event';
+    const esc = t => t.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const data = JSON.stringify({ slug: _eventFilePrefix(), files: _event.files }).replace(/</g, '\\u003c');
+    return `<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(title)}</title>
+<style>
+  body { margin: 0; background: #fdf6ee; color: #2e1e08; font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 640px; margin: 0 auto; padding: 40px 20px; }
+  h1 { font-size: 1.8rem; margin: 0 0 4px; }
+  p { color: #7c6544; margin: 0 0 24px; }
+  button { font: inherit; font-weight: 700; background: #a26a17; color: #fff; border: 0; border-radius: 14px; padding: 14px 28px; min-height: 52px; cursor: pointer; }
+  button:disabled { opacity: .6; cursor: default; }
+  #st { margin-top: 16px; font-weight: 600; }
+  ol { margin-top: 28px; padding-left: 24px; color: #7c6544; }
+  a { color: #905e14; }
+</style></head><body><main>
+<h1>${esc(title)}</h1>
+<p id="sum"></p>
+<button id="all">Download all as one ZIP</button>
+<div id="st" role="status"></div>
+<ol id="list"></ol>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"><\/script>
+<script>
+var E = ${data};
+var label = { photo: 'Photo', gif: 'GIF', video: 'Video' }, folder = { photo: 'Photos', gif: 'GIFs', video: 'Videos' }, count = {};
+var files = E.files.map(function (f) {
+  count[f.k] = (count[f.k] || 0) + 1;
+  return { u: f.u, name: folder[f.k] + '/' + label[f.k] + '-' + String(count[f.k]).padStart(3, '0') + '.' + f.u.split('.').pop() };
+});
+document.getElementById('sum').textContent = [count.photo && count.photo + ' photos', count.gif && count.gif + ' GIFs', count.video && count.video + ' videos'].filter(Boolean).join(' · ');
+files.forEach(function (f) {
+  var li = document.createElement('li'), a = document.createElement('a');
+  a.href = f.u + '?download=' + encodeURIComponent(f.name.split('/')[1]); a.textContent = f.name;
+  li.appendChild(a); document.getElementById('list').appendChild(li);
+});
+document.getElementById('all').onclick = async function () {
+  var btn = this, st = document.getElementById('st'), zip = new JSZip(), failed = [];
+  btn.disabled = true;
+  for (var i = 0; i < files.length; i++) {
+    st.textContent = 'Downloading ' + (i + 1) + ' of ' + files.length + '…';
+    try {
+      var r = await fetch(files[i].u);
+      if (!r.ok) throw new Error(r.status);
+      zip.file(E.slug + '/' + files[i].name, await r.blob());
+    } catch (e) { failed.push(files[i].name); }
+  }
+  st.textContent = 'Making the ZIP…';
+  var blob = await zip.generateAsync({ type: 'blob' });
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = E.slug + '.zip';
+  document.body.appendChild(a); a.click();
+  st.textContent = 'Saved ' + (files.length - failed.length) + ' files in ' + E.slug + '.zip.' + (failed.length ? ' Could not get: ' + failed.join(', ') : '');
+  btn.disabled = false;
+};
+<\/script></body></html>`;
   }
 
   // Legacy name kept for the intake/claim code paths — now uploads to guest storage
@@ -5794,6 +5927,7 @@
       if (TELEGRAM_CHAT_ID) localStorage.setItem('hb_tg_chat_id', TELEGRAM_CHAT_ID);
       else localStorage.removeItem('hb_tg_chat_id');
     } catch {}
+    _tgPump(); // files that waited for a working token / chat
   }
 
   function _restoreTelegramConfig() {
