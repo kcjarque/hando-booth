@@ -15,13 +15,13 @@
   <title>PNG Booth</title>
   <link rel="icon" type="image/svg+xml" href="icon.svg">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
-  <!-- gifenc loaded via dynamic import() in generateGif — no script tag needed -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-  <!-- FIX 15: EmailJS SDK -->
-  <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
+  <!-- Libraries and the font live in lib/: an outside host that is slow or
+       down must never stop the booth from opening. gifenc and mediabunny are
+       loaded by _loadLib(). -->
+  <script src="lib/qrcode-1.0.0.min.js"></script>
   <style>
+    @font-face { font-family: 'Fredoka'; font-weight: 500 700; font-display: swap; src: url(lib/fredoka-latin-ext.woff2) format('woff2'); unicode-range: U+0100-02BA, U+1E00-1E9F, U+1EF2-1EFF, U+20A0-20AB, U+20AD-20C0, U+2C60-2C7F, U+A720-A7FF; }
+    @font-face { font-family: 'Fredoka'; font-weight: 500 700; font-display: swap; src: url(lib/fredoka-latin.woff2) format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
     :root {
@@ -1496,7 +1496,7 @@
   <button class="start-btn" onclick="startBooth()"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="6 3 20 12 6 21 6 3" fill="currentColor"/></svg>Start session</button>
 
   <div class="home-foot" style="display:flex;align-items:center;justify-content:center;gap:12px;margin-top:4px">
-    <span style="font-size:0.6rem;color:var(--muted);letter-spacing:0.1em">v6.5</span>
+    <span style="font-size:0.6rem;color:var(--muted);letter-spacing:0.1em">v6.6</span>
   </div>
 </div>
 
@@ -2290,6 +2290,25 @@
     _toastTimer = setTimeout(() => t.classList.remove('show'), Math.min(12000, 3500 + String(msg).length * 45));
   }
 
+  // A damaged saved setting must never stop the booth from opening: anything
+  // that isn't the expected shape counts as not saved.
+  function _saved(key, ok) {
+    try { const v = JSON.parse(localStorage.getItem(key)); return v != null && ok(v) ? v : null; } catch { return null; }
+  }
+  const _isObj = v => typeof v === 'object' && !Array.isArray(v);
+  const _isStrings = v => Array.isArray(v) && v.every(x => typeof x === 'string');
+
+  // A step that never answers (the iPad camera, a video encoder) must not freeze the booth
+  function _within(ms, promise, what) {
+    let timer;
+    const late = new Promise((_, reject) => { timer = setTimeout(() => reject(Object.assign(new Error(what + ' took too long'), { late: true })), ms); });
+    return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+  }
+
+  // iPads cap the memory of all canvases together and are slow to clean up;
+  // emptying each one after use keeps a long event day from hitting the cap.
+  function _freeCanvas(...list) { list.forEach(c => { c.width = c.height = 0; }); }
+
   /* Guest-facing brand name + saved-file prefix — change here only */
   const BRAND = 'PNG Booth';
   const FILE_PREFIX = 'png-booth';
@@ -2325,7 +2344,7 @@
   let _customAudio = null;
 
   /* ─── Video recording state ────────────────────── */
-  let videoDuration = parseInt(localStorage.getItem('hb_vid_dur') || '10');
+  let videoDuration = Math.min(30, Math.max(5, parseInt(localStorage.getItem('hb_vid_dur')) || 10));
   // Video output dimensions (admin-configurable)
   let vidWidth  = parseInt(localStorage.getItem('hb_vid_w') || '1280');
   let vidHeight = parseInt(localStorage.getItem('hb_vid_h') || '720');
@@ -2341,9 +2360,9 @@
   let _editorDrag  = null; // {idx, offX, offY}
   let _editorSel   = -1;   // selected item index
   let _editorPinch = null;  // {dist, idx} for pinch-to-resize
-  let _customStickers = JSON.parse(localStorage.getItem('hb_custom_stickers') || '[]');
+  let _customStickers = _saved('hb_custom_stickers', _isStrings) || [];
   const DEFAULT_STICKER_EMOJIS = ['❤️', '⭐', '🎉', '😍', '🔥', '✨', '🥳', '💯', '🎀', '💕', '🌟', '📸'];
-  let _stickerEmojis = (() => { try { return JSON.parse(localStorage.getItem('hb_sticker_emojis')) || DEFAULT_STICKER_EMOJIS.slice(); } catch { return DEFAULT_STICKER_EMOJIS.slice(); } })();
+  let _stickerEmojis = _saved('hb_sticker_emojis', _isStrings) || DEFAULT_STICKER_EMOJIS.slice();
 
   /* FIX 15 — EmailJS config (fill in from emailjs.com) */
   const EMAILJS_PUBLIC_KEY  = 'XU6XBK8cXhIS5GyLs';
@@ -2449,11 +2468,7 @@
   // Custom filters: stored as JSON in localStorage. Each has name + params.
   // params: { brightness: -50..50, contrast: -50..50, saturation: -100..100,
   //           temp: -50..50 (warm/cool), tintR/G/B: -30..30 }
-  let _customFilters = [];
-  try {
-    const raw = localStorage.getItem('hb_custom_filters');
-    if (raw) _customFilters = JSON.parse(raw);
-  } catch {}
+  let _customFilters = _saved('hb_custom_filters', v => Array.isArray(v) && v.every(f => f && typeof f.id === 'string')) || [];
 
   function applyPixelFilter(cc, w, h, name) {
     try { return _applyPixelFilterInner(cc, w, h, name); }
@@ -3155,6 +3170,7 @@
 
   /* ─── Layout picker ───────────────────────────────── */
   function selectLayout(card, name) {
+    if (_startingBooth) return; // the camera is already opening for the chosen layout
     document.querySelectorAll('.layout-card').forEach(c => c.classList.remove('selected'));
     card.classList.add('selected');
     layout = name;
@@ -3168,8 +3184,52 @@
   try { _selectedDeviceId = localStorage.getItem('hb_camera_id') || null; } catch {}
   let _cameraDevices = [];
 
+  // iPadOS sometimes never answers a camera request. Give up after 15 s so Start
+  // can be tapped again; if the camera does turn up later, switch it off.
+  function _getCamera(constraints) {
+    const req = navigator.mediaDevices.getUserMedia(constraints);
+    return _within(15000, req, 'The camera').catch(e => {
+      if (e.late) req.then(s => s.getTracks().forEach(t => t.stop()), () => {});
+      throw e;
+    });
+  }
+  // play() can also stay unanswered; the picture still appears, so don't wait for it
+  function _playPreview() {
+    return Promise.race([video.play().catch(() => {}), sleep(3000)]);
+  }
+
+  // iPadOS switches the camera off when the iPad sleeps or another app takes it.
+  // Bring it back while a guest is on the camera screen, and check before every shot.
+  function _cameraLive() {
+    const t = stream && stream.getVideoTracks()[0];
+    return !!t && t.readyState === 'live' && !t.muted;
+  }
+  async function _ensureCamera() {
+    if (_cameraLive()) { if (video.paused) await _playPreview(); return true; }
+    stopStream();
+    return startCamera(layout === 'video');
+  }
+  function _reviveCamera() {
+    // No stream means it was switched off on purpose (recording finished, guest left)
+    if (!stream || busy || _startingBooth || !$('camera').classList.contains('active')) return;
+    if (_mediaRecorder && _mediaRecorder.state === 'recording') {
+      if (!_cameraLive()) stopRecording(); // keep what was recorded, not a frozen picture
+      return;
+    }
+    _ensureCamera();
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(_reviveCamera, 1000); });
+
   // Returns true when a live camera stream is attached, false if it failed.
-  async function startCamera(withAudio) {
+  // One request at a time: two at once (a double tap) left a camera running.
+  let _cameraQueue = Promise.resolve();
+  function startCamera(withAudio) {
+    const sid = _sessionId;
+    const run = _cameraQueue.then(() => sid === _sessionId && _startCamera(withAudio, sid));
+    _cameraQueue = run.catch(() => {});
+    return run;
+  }
+  async function _startCamera(withAudio, sid) {
     // Reuse existing stream ONLY if the live track is still on the requested
     // device (otherwise switchCamera() would silently keep the old camera)
     if (stream && stream.active) {
@@ -3181,7 +3241,7 @@
       if (liveVid && hasAudio === !!withAudio && deviceMatches) {
         try {
           video.srcObject = stream;
-          await video.play().catch(() => {});
+          await _playPreview();
           applyMirror();
           populateCameraList();
           return true;
@@ -3211,26 +3271,29 @@
       };
     }
     const constraints = { video: vidConstraint, audio: !!withAudio };
+    let got;
     try {
-      stream = await navigator.mediaDevices.getUserMedia(constraints);
-    } catch {
+      got = await _getCamera(constraints);
+    } catch (first) {
       try {
+        if (first.late) throw first;
         // Fallback: simpler constraints
         const fallback = _selectedDeviceId
           ? { video: { deviceId: { exact: _selectedDeviceId } }, audio: false }
           : { video: { facingMode }, audio: false };
         try {
-          stream = await navigator.mediaDevices.getUserMedia(fallback);
+          got = await _getCamera(fallback);
         } catch (e) {
           // A remembered camera that's no longer attached: fall back to the default one
           if (!_selectedDeviceId || !/NotFound|Overconstrained/.test(e.name)) throw e;
           _selectedDeviceId = null;
           try { localStorage.removeItem('hb_camera_id'); } catch {}
-          stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode }, audio: !!withAudio });
+          got = await _getCamera({ video: { facingMode }, audio: !!withAudio });
         }
       } catch (err) {
+        if (sid !== _sessionId) return false; // guest already left
         // If denied, show a clear instruction instead of a generic alert
-        let msg = 'Camera unavailable: ' + err.message;
+        let msg = err.late ? 'The camera isn’t answering. Please try again.' : 'Camera unavailable: ' + err.message;
         if (err.name === 'NotAllowedError' || /denied|permission/i.test(err.message)) {
           msg = 'Camera access denied. To always allow:\n\n' +
                 '• iPhone/iPad: Settings → Safari → Camera → Allow\n' +
@@ -3241,8 +3304,11 @@
         return false;
       }
     }
+    if (sid !== _sessionId) { got.getTracks().forEach(t => t.stop()); return false; } // guest left meanwhile
+    stream = got;
+    stream.getVideoTracks()[0].addEventListener('ended', _reviveCamera); // not fired by our own stop()
     video.srcObject = stream;
-    await video.play().catch(() => {});
+    await _playPreview();
     applyMirror();
     // Populate camera list after permission is granted
     populateCameraList();
@@ -3284,9 +3350,18 @@
 
   // Preview-screen mirror: flips the captured photos horizontally and re-renders
   let _previewMirrored = false;
+  let _mirroring = false;
+  function _syncMirrorBtn() {
+    const lbl = $('preview-mirror-label');
+    if (lbl) lbl.textContent = _previewMirrored ? 'Mirrored' : 'Mirror';
+    const btn = $('preview-mirror-btn');
+    if (btn) btn.style.background = _previewMirrored ? 'var(--orange)' : '';
+    if (btn) btn.style.color = _previewMirrored ? '#fff' : '';
+  }
   function togglePreviewMirror() {
-    if (!photos || !photos.length) return;
-    _previewMirrored = !_previewMirrored;
+    if (!photos || !photos.length || _mirroring) return;
+    _mirroring = true;
+    const sid = _sessionId;
     // Flip each photo in-place via canvas
     Promise.all(photos.map(src => new Promise((resolve) => {
       const img = new Image();
@@ -3297,19 +3372,19 @@
         cx.translate(c.width, 0); cx.scale(-1, 1);
         cx.drawImage(img, 0, 0);
         resolve(c.toDataURL('image/jpeg', 0.9));
+        _freeCanvas(c);
       };
       img.onerror = () => resolve(src);
       img.src = src;
     }))).then(flipped => {
+      _mirroring = false;
+      if (sid !== _sessionId) return; // guest left: these photos must not reach the next session
       photos = flipped;
+      _previewMirrored = !_previewMirrored;
       // Re-build thumbs and composite
       if (typeof buildRetakeStrip === 'function') buildRetakeStrip();
       reRenderComposite();
-      const lbl = $('preview-mirror-label');
-      if (lbl) lbl.textContent = _previewMirrored ? 'Mirrored' : 'Mirror';
-      const btn = $('preview-mirror-btn');
-      if (btn) btn.style.background = _previewMirrored ? 'var(--orange)' : '';
-      if (btn) btn.style.color = _previewMirrored ? '#fff' : '';
+      _syncMirrorBtn();
     });
   }
 
@@ -3421,8 +3496,20 @@
     }
   }
 
+  // A sleeping iPad loses its camera, its sound and running uploads
+  let _wakeLock = null;
+  async function _keepAwake() {
+    if (_wakeLock || !navigator.wakeLock || document.hidden) return;
+    try {
+      _wakeLock = await navigator.wakeLock.request('screen');
+      _wakeLock.addEventListener('release', () => { _wakeLock = null; });
+    } catch {}
+  }
+  document.addEventListener('visibilitychange', _keepAwake);
+
   async function _startBoothInner() {
     nudgeAddressBarHidden();
+    _keepAwake();
     // This tap can start audio even if iOS broke the old context
     _healAudio();
     // Give the custom sound a moment to decode, but never hold the camera for it
@@ -3502,8 +3589,17 @@
     if (_recStopping) return;
     if (_mediaRecorder && _mediaRecorder.state === 'recording') {
       stopRecording();
+    } else if (stream && !_cameraLive()) {
+      _reviveCamera(); // it would record a frozen picture
     } else {
-      startRecording();
+      try { startRecording(); }
+      catch (e) {
+        console.error('[rec] could not start:', e);
+        _mediaRecorder = null;
+        stopRecording(); // clears the timer and the drawing loop
+        if (_recAudioCtx) { try { _recAudioCtx.close(); } catch {} _recAudioCtx = null; }
+        notify('The recording didn’t start. Please tap the button again.');
+      }
     }
   }
 
@@ -3617,6 +3713,7 @@
       _recStopping = false;
       if (_recAnimId) { cancelAnimationFrame(_recAnimId); _recAnimId = null; }
       _recCanvas = null;
+      _freeCanvas(rc);
       if (_recAudioCtx) { try { _recAudioCtx.close(); } catch {} _recAudioCtx = null; }
       // Guest left the camera mid-recording — discard, don't jump to a preview
       if (recSid !== _sessionId) { _recordedChunks = []; return; }
@@ -3644,7 +3741,7 @@
       console.error('[rec] MediaRecorder error:', e.error || e);
       stopRecording();
     };
-    _mediaRecorder.start(100);
+    _mediaRecorder.start(); // the whole clip arrives at stop; see stopRecording()
     $('rec-btn').classList.add('recording');
     // Timer display
     let elapsed = 0;
@@ -3664,14 +3761,9 @@
 
   function stopRecording() {
     if (_mediaRecorder && _mediaRecorder.state === 'recording') {
-      // FIX (Issue 2 — incomplete video on Android download): force the
-      // recorder to flush its pending buffer BEFORE we call stop(). Without
-      // requestData(), MediaRecorder on iOS Safari can hold the last ~200ms
-      // of recorded data in an internal buffer that isn't flushed until the
-      // next chunk request. We saw "the recording cuts off early" symptoms
-      // because of this. requestData() emits the pending buffer as a final
-      // dataavailable event, then stop() emits whatever's left.
-      try { _mediaRecorder.requestData(); } catch (e) { /* not all browsers support this */ }
+      // stop() alone delivers everything. In Safari, asking for data just before
+      // it, with requestData() or a start(100) time slice, drops the last ~0.7 s
+      // of the clip (measured, v6.6).
       _recStopping = true;
       _mediaRecorder.stop();
     }
@@ -3724,6 +3816,8 @@
     btn.innerHTML = '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>Upload failed — tap to retry';
     btn.onclick = retry;
     slot.appendChild(btn);
+    // Wi-Fi drops are usually short: try again by itself while the guest is looking at it
+    setTimeout(() => { if (btn.isConnected && btn.offsetParent) retry(); }, 8000);
   }
 
   /* Guest QR for the recorded video → save page for its permanent Supabase link */
@@ -3906,7 +4000,7 @@
         ctx.fillStyle = '#fff';
         ctx.fillRect(0, 0, c.width, c.height);
         ctx.drawImage(img, 0, 0);
-        c.toBlob(b => resolve(b), 'image/jpeg', 0.92);
+        c.toBlob(b => { _freeCanvas(c); resolve(b); }, 'image/jpeg', 0.92);
       };
       img.onerror = () => {
         // Fallback: just fetch original as blob
@@ -3969,6 +4063,28 @@
     if (busy) return;
     busy = true; shutter.disabled = true;
     const sid = _sessionId;
+    try { await _captureShots(sid); }
+    catch (e) {
+      // A failed shot must never leave the guest on a frozen countdown
+      if (sid !== _sessionId) return;
+      console.error('[capture] failed:', e);
+      cdOverlay.classList.remove('show');
+      busy = false; shutter.disabled = false;
+      if (retakeIndex === null) buildThumbs();
+      if (!e.told) notify('That photo didn’t work. Please tap the button to try again.');
+    }
+  }
+
+  // One photo. A camera that dropped out is brought back first; one bad frame gets a second try.
+  async function _takeShot() {
+    for (let again = true; ; again = false) {
+      if (!(await _ensureCamera())) throw Object.assign(new Error('no camera'), { told: true });
+      try { return snap(); } catch (e) { if (!again) throw e; }
+      await sleep(300);
+    }
+  }
+
+  async function _captureShots(sid) {
     const cancelled = () => sid !== _sessionId;
 
     if (retakeIndex !== null) {
@@ -3976,7 +4092,8 @@
       const idx = retakeIndex;
       await runCountdown(`Retake photo ${idx + 1}`);
       if (cancelled()) return;
-      const dataUrl = snap();
+      const dataUrl = await _takeShot();
+      if (cancelled()) return;
       photos[idx] = dataUrl;
       markThumb(idx, dataUrl);
       doFlash();
@@ -3999,7 +4116,9 @@
         i === 0 && firstCountdownExtra > 0 ? countdownSecs + firstCountdownExtra : undefined
       );
       if (cancelled()) return;
-      const dataUrl = snap(); photos.push(dataUrl);
+      const dataUrl = await _takeShot();
+      if (cancelled()) return;
+      photos.push(dataUrl);
       markThumb(i, dataUrl); doFlash();
       if (i < total - 1) { await sleep(500); if (cancelled()) return; }
     }
@@ -4050,7 +4169,8 @@
   }
 
   function snap() {
-    const vw = video.videoWidth || 1280, vh = video.videoHeight || 720;
+    const vw = video.videoWidth, vh = video.videoHeight;
+    if (!vw || !vh) throw new Error('no picture from the camera yet');
     const vrect = video.getBoundingClientRect();
     const containerW = vrect.width, containerH = vrect.height;
     const containerRatio = containerW / containerH;
@@ -4100,7 +4220,9 @@
     if (_m) { ctx.save(); ctx.translate(sw, 0); ctx.scale(-1, 1); }
     ctx.drawImage(video, sx, sy, sw, sh, 0, 0, sw, sh);
     if (_m) ctx.restore();
-    return canvas.toDataURL('image/jpeg', 0.88);
+    const shot = canvas.toDataURL('image/jpeg', 0.88);
+    if (shot.length < 100) throw new Error('the camera picture came out empty');
+    return shot;
   }
 
   function markThumb(i, dataUrl) {
@@ -4182,21 +4304,28 @@
   //     the fast preview render. Omitted means full HD (print-resolution).
   // Yielding uses requestAnimationFrame which aligns with the browser's
   // rendering pipeline — iOS Safari can process scroll/touch in those gaps.
-  async function buildComposite(gen, opts = {}) {
+  // Everything a render needs, read once when it starts: the guest can leave, or
+  // pick another filter, while it is still drawing (that used to archive strips
+  // with blank slots).
+  function _compositeJob() {
+    return { shots: photos.slice(), layout, filter: activeFilter, overlay: activeOverlay,
+             cw: CELL_W, ch: CELL_H, gap: GAP, pT: _padT(), pR: _padR(), pB: _padB(), pL: _padL() };
+  }
+  async function buildComposite(gen, opts = {}, job = _compositeJob()) {
     // Compute per-render scale so we can render a smaller preview cheaply.
-    const baseLongEdge = Math.max(CELL_W, CELL_H);
+    const baseLongEdge = Math.max(job.cw, job.ch);
     const scale = (opts.maxLongEdge && baseLongEdge > opts.maxLongEdge)
       ? (opts.maxLongEdge / baseLongEdge) : 1;
-    const sCW = Math.round(CELL_W * scale);
-    const sCH = Math.round(CELL_H * scale);
-    const sGAP = Math.round(GAP * scale);
-    const sPT = Math.round(_padT() * scale);
-    const sPR = Math.round(_padR() * scale);
-    const sPB = Math.round(_padB() * scale);
-    const sPL = Math.round(_padL() * scale);
+    const sCW = Math.round(job.cw * scale);
+    const sCH = Math.round(job.ch * scale);
+    const sGAP = Math.round(job.gap * scale);
+    const sPT = Math.round(job.pT * scale);
+    const sPR = Math.round(job.pR * scale);
+    const sPB = Math.round(job.pB * scale);
+    const sPL = Math.round(job.pL * scale);
 
     // Replicate layoutGeometry math at the scaled dimensions
-    const g = LAYOUT_GRID[layout] || { cols: 1, rows: 1 };
+    const g = LAYOUT_GRID[job.layout] || { cols: 1, rows: 1 };
     const cw = sPL + g.cols * sCW + (g.cols - 1) * sGAP + sPR;
     const ch = sPT + g.rows * sCH + (g.rows - 1) * sGAP + sPB;
     const positions = [];
@@ -4216,10 +4345,10 @@
     const yieldUI = () => new Promise(r => requestAnimationFrame(r));
     const isObsolete = () => (gen != null && gen !== _renderGen);
 
-    for (let i = 0; i < photos.length && i < positions.length; i++) {
+    for (let i = 0; i < job.shots.length && i < positions.length; i++) {
       if (isObsolete()) return null;
       let img;
-      try { img = await loadImg(photos[i]); }
+      try { img = await loadImg(job.shots[i]); }
       catch (e) { console.warn('[composite] photo', i, 'failed to load:', e); continue; }
       const { x, y } = positions[i];
 
@@ -4234,21 +4363,25 @@
       );
       await yieldUI();
       if (isObsolete()) return null;
-      applyPixelFilter(cc, sCW, sCH, activeFilter);
+      applyPixelFilter(cc, sCW, sCH, job.filter);
       await yieldUI();
       if (isObsolete()) return null;
 
       c.drawImage(cell, x, y);
+      _freeCanvas(cell);
     }
 
-    if (activeOverlay && activeOverlay.dataUrl) {
+    if (job.overlay && job.overlay.dataUrl) {
       try {
-        const ov = await loadImg(activeOverlay.dataUrl);
+        const ov = await loadImg(job.overlay.dataUrl);
         if (isObsolete()) return null;
         c.drawImage(ov, 0, 0, cw, ch);
       } catch (e) { console.warn('Overlay load failed:', e); }
     }
-    return comp.toDataURL('image/png');
+    const url = comp.toDataURL('image/png');
+    _freeCanvas(comp);
+    if (url.length < 100) throw new Error('the picture came out empty'); // out of canvas memory
+    return url;
   }
 
   // Two-tier render: a fast preview (small cells, <100ms) shown immediately,
@@ -4262,31 +4395,39 @@
   // mirror, sticker edit). Uploads remember the version they sent so going
   // Back → Continue doesn't re-send an unchanged photo.
   let _compositeVersion = 0;
-  async function reRenderComposite() {
-    const gen = ++_renderGen;
+  let _previewRender = null; // settles when the screen shows the latest version
+  function reRenderComposite() {
+    const gen = ++_renderGen, sid = _sessionId, job = _compositeJob();
     _compositeVersion++;
     const spinner = $('composite-spinner'), img = $('composite-img');
     spinner.classList.remove('hidden');
     img.style.opacity = compositeDataUrl ? '0.4' : '0';
 
     // Phase 1: fast low-res preview for the UI.
-    const preview = await buildComposite(gen, { maxLongEdge: 600 });
-    if (gen !== _renderGen || preview == null) return;
-    compositeDataUrl = preview;
-    img.src = compositeDataUrl;
-    img.style.opacity = '1';
-    spinner.classList.add('hidden');
-    if (_revealNext) { // fresh capture: the finished strip drops in
-      _revealNext = false;
-      img.classList.remove('reveal'); void img.offsetWidth; img.classList.add('reveal');
-    }
+    const first = buildComposite(gen, { maxLongEdge: 600 }, job);
+    _previewRender = first.then(preview => {
+      if (gen !== _renderGen || preview == null || sid !== _sessionId) return;
+      compositeDataUrl = preview;
+      img.src = compositeDataUrl;
+      img.style.opacity = '1';
+      spinner.classList.add('hidden');
+      if (_revealNext) { // fresh capture: the finished strip drops in
+        _revealNext = false;
+        img.classList.remove('reveal'); void img.offsetWidth; img.classList.add('reveal');
+      }
+    }).catch(e => {
+      console.error('[render] preview failed:', e);
+      if (gen !== _renderGen || sid !== _sessionId) return;
+      spinner.classList.add('hidden');
+      notify('The photo could not be drawn. Please retake it.');
+    });
 
     // Phase 2: HD render in background. compositeDataUrl will be replaced
-    // by the HD version when ready, so downstream uploads/print get print
-    // resolution. Stored as a promise so callers can `await _hdRenderPromise`
-    // when they're about to use compositeDataUrl for HD-sensitive work.
-    _hdRenderPromise = buildComposite(gen).then(hd => {
-      if (gen === _renderGen && hd != null) compositeDataUrl = hd;
+    // by the HD version when ready, so downstream uploads get print
+    // resolution. The promise is set right away: a guest who taps Continue
+    // straight after picking a filter must not get the previous version.
+    _hdRenderPromise = first.then(p => p && buildComposite(gen, {}, job)).then(hd => {
+      if (hd && gen === _renderGen && sid === _sessionId) compositeDataUrl = hd;
       return hd;
     }).catch(e => { console.warn('[render] HD render failed:', e); return null; });
   }
@@ -4308,14 +4449,12 @@
 
   /* ─── Overlay gallery ─────────────────────────────── */
   function loadOverlays() {
-    try { overlays = JSON.parse(localStorage.getItem(LS_KEY) || '[]'); } catch { overlays = []; }
+    overlays = _saved(LS_KEY, v => Array.isArray(v) && v.every(o => o && typeof o.dataUrl === 'string')) || [];
     // Apply saved enabled states to stock overlays
-    try {
-      const stockStates = JSON.parse(localStorage.getItem(LS_STOCK_ENABLED) || '{}');
-      STOCK_OVERLAYS.forEach(ov => {
-        if (ov.id in stockStates) ov.enabled = stockStates[ov.id];
-      });
-    } catch {}
+    const stockStates = _saved(LS_STOCK_ENABLED, _isObj) || {};
+    STOCK_OVERLAYS.forEach(ov => {
+      if (ov.id in stockStates) ov.enabled = stockStates[ov.id];
+    });
   }
   function saveOverlays() {
     try { localStorage.setItem(LS_KEY, JSON.stringify(overlays)); }
@@ -4324,7 +4463,7 @@
   function saveStockEnabled() {
     const states = {};
     STOCK_OVERLAYS.forEach(ov => { states[ov.id] = ov.enabled !== false; });
-    try { localStorage.setItem(LS_STOCK_ENABLED, JSON.stringify(states)); } catch {}
+    _safeSetItem(LS_STOCK_ENABLED, JSON.stringify(states));
   }
 
   function toggleUploadPanel() {
@@ -4479,11 +4618,13 @@
       cx.drawImage(im, 0, 0, w, h);
       applyPixelFilter(cx, w, h, activeFilter);
       imgs[i].src = c.toDataURL('image/jpeg', 0.85);
+      _freeCanvas(c);
     }
   }
 
   async function startRetakeSingle(index) {
     if (!(await startCamera())) return;
+    if (!$('preview').classList.contains('active')) { stopStream(); return; } // moved on meanwhile
     _updateCropRatio();
     retakeIndex = index;
     buildThumbs();
@@ -4494,8 +4635,9 @@
 
   function retake() { photos = []; startBooth(); }
 
-  function continueFlow() {
-    showGifScreen();
+  async function continueFlow() {
+    await _previewRender; // tapped before the photo, or its new filter, was drawn
+    if (compositeDataUrl && $('preview').classList.contains('active')) showGifScreen();
   }
 
   /* ── iOS-safe download helper ──────────────────────
@@ -4583,7 +4725,9 @@
     _tgPhotoUploaded = false;
     _uploadedPhotoVersion = -1;
     _gifKey = null;
+    _tgGifQueued = null;
     _sbPhoto = null; _sbGif = null; _sbVideo = null; _gifVideo = null;
+    _previewMirrored = false; _syncMirrorBtn();
     compositeDataUrl = null; gifUrl = null; exportMode = 'photo';
   }
 
@@ -4647,6 +4791,7 @@
     document.querySelectorAll('.delay-btn[data-d]').forEach(b => b.classList.toggle('active', Number(b.dataset.d) === ms));
     // New speed = new GIF; the QR/upload must carry this one, not the old one
     _gifKey = _currentGifKey();
+    if (gifUrl) URL.revokeObjectURL(gifUrl);
     gifUrl = null;
     generateGif();
   }
@@ -4655,18 +4800,18 @@
      Replaces gif.js which depended on Web Workers (blocked on iOS Safari).
      gifenc runs synchronously on the main thread via quantize + palette.
      Works on ALL browsers including iOS Safari. */
-  let _gifencModule = null;
-  async function _loadGifenc() {
-    if (_gifencModule) return _gifencModule;
-    try {
-      _gifencModule = await import('https://unpkg.com/gifenc@1.0.3/dist/gifenc.esm.js');
-      console.log('[gif] gifenc loaded successfully');
-    } catch (e) {
-      console.error('[gif] gifenc import failed:', e);
-      throw new Error('GIF library failed to load — check internet');
+  // A browser can remember a failed import until the page is refreshed, so
+  // every retry asks for a new address.
+  const _libs = {}, _libTries = {};
+  function _loadLib(file) {
+    if (!_libs[file]) {
+      const n = _libTries[file] = (_libTries[file] || 0) + 1;
+      _libs[file] = _within(20000, import(`./lib/${file}${n > 1 ? '?try=' + n : ''}`), file);
+      _libs[file].catch(() => { delete _libs[file]; });
     }
-    return _gifencModule;
+    return _libs[file];
   }
+  const _loadGifenc = () => _loadLib('gifenc-1.0.3.esm.js');
 
   // Each run takes a generation number; a newer run (new photos, filter or
   // speed) makes older in-flight runs stop without touching the UI.
@@ -4676,13 +4821,8 @@
      used to hand out: an animated .gif (imports as a still image) and the
      *fragmented* MP4 that MediaRecorder writes. mediabunny repackages a
      recording into a regular MP4 (moov before mdat, H.264/AAC copied — no
-     re-encode) and encodes the GIF frames as an H.264 video. Loaded on demand
-     from the CDN, like gifenc. */
-  let _mediabunny = null;
-  async function _loadMediabunny() {
-    if (!_mediabunny) _mediabunny = import('https://cdn.jsdelivr.net/npm/mediabunny@1.61.3/dist/bundles/mediabunny.min.mjs');
-    try { return await _mediabunny; } catch (e) { _mediabunny = null; throw e; }
-  }
+     re-encode) and encodes the GIF frames as an H.264 video. */
+  const _loadMediabunny = () => _loadLib('mediabunny-1.61.3.min.js');
 
   // Recording → regular MP4. Falls back to the original file if anything
   // fails (it still plays; it just may not import into Stories/Messenger).
@@ -4693,7 +4833,7 @@
       const output = new mb.Output({ format: new mb.Mp4OutputFormat({ fastStart: 'in-memory' }), target: new mb.BufferTarget() });
       const conv = await mb.Conversion.init({ input, output, video: { codec: 'avc' }, audio: { codec: 'aac' } });
       if (!conv.isValid) throw new Error(conv.discardedTracks.map(t => t.reason).join(', ') || 'not convertible');
-      await conv.execute();
+      await _within(20000, conv.execute(), 'Preparing the video');
       return new Blob([output.target.buffer], { type: 'video/mp4' });
     } catch (e) {
       console.warn('[mp4] repackage failed, using the original recording:', e.message);
@@ -4709,40 +4849,44 @@
     if (_gifVideo && _gifVideo.key === job.key) return _gifVideo.promise;
     const entry = { key: job.key };
     entry.promise = (async () => {
-      const mb = await _loadMediabunny();
-      if (!(await mb.canEncodeVideo('avc'))) {
-        // Older iPadOS without WebCodecs H.264: record the frames instead
-        return _socialMp4((await _framesToMp4(job.shots)).blob);
-      }
-      // Camera crop size (not the print cell size), at most 1080 px on the long edge
-      const first = await loadImg(job.shots[0]);
-      const s = Math.min(1080, Math.max(first.naturalWidth, first.naturalHeight)) / Math.max(job.cw, job.ch);
-      const W = Math.round(job.cw * s / 2) * 2, H = Math.round(job.ch * s / 2) * 2; // H.264 needs even sizes
-      const frames = [];
-      for (const src of job.shots) { // filter each photo once, reuse for every loop
-        const im = await loadImg(src);
-        const fc = document.createElement('canvas'); fc.width = W; fc.height = H;
-        const fx = fc.getContext('2d', { willReadFrequently: true });
-        const k = Math.max(W / im.naturalWidth, H / im.naturalHeight);
-        fx.drawImage(im, (W - im.naturalWidth * k) / 2, (H - im.naturalHeight * k) / 2, im.naturalWidth * k, im.naturalHeight * k);
-        applyPixelFilter(fx, W, H, job.filter);
-        frames.push(fc);
-      }
-      const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H;
-      const cx = canvas.getContext('2d');
-      const output = new mb.Output({ format: new mb.Mp4OutputFormat({ fastStart: 'in-memory' }), target: new mb.BufferTarget() });
-      const source = new mb.CanvasSource(canvas, { codec: 'avc', bitrate: mb.QUALITY_HIGH });
-      output.addVideoTrack(source, { frameRate: 30 });
-      await output.start();
-      const d = job.delay / 1000;
-      const loops = Math.max(2, Math.ceil(3 / (d * frames.length)));
-      let t = 0;
-      for (let l = 0; l < loops; l++) for (const f of frames) { cx.drawImage(f, 0, 0); await source.add(t, d); t += d; }
-      await output.finalize();
-      return new Blob([output.target.buffer], { type: 'video/mp4' });
+      try {
+        const mb = await _loadMediabunny();
+        if (await mb.canEncodeVideo('avc')) return await _within(30000, _encodeGifVideo(mb, job), 'The GIF video');
+      } catch (e) { console.warn('[gif-video] encoder failed, recording the frames instead:', e.message); }
+      // Older iPadOS without WebCodecs H.264: record the frames instead
+      return _socialMp4((await _within(30000, _framesToMp4(job), 'The GIF video')).blob);
     })();
     entry.promise.catch(e => { console.warn('[gif-video] failed:', e.message); if (_gifVideo === entry) _gifVideo = null; });
     return (_gifVideo = entry).promise;
+  }
+  async function _encodeGifVideo(mb, job) {
+    // Camera crop size (not the print cell size), at most 1080 px on the long edge
+    const first = await loadImg(job.shots[0]);
+    const s = Math.min(1080, Math.max(first.naturalWidth, first.naturalHeight)) / Math.max(job.cw, job.ch);
+    const W = Math.round(job.cw * s / 2) * 2, H = Math.round(job.ch * s / 2) * 2; // H.264 needs even sizes
+    const frames = [];
+    for (const src of job.shots) { // filter each photo once, reuse for every loop
+      const im = await loadImg(src);
+      const fc = document.createElement('canvas'); fc.width = W; fc.height = H;
+      const fx = fc.getContext('2d', { willReadFrequently: true });
+      const k = Math.max(W / im.naturalWidth, H / im.naturalHeight);
+      fx.drawImage(im, (W - im.naturalWidth * k) / 2, (H - im.naturalHeight * k) / 2, im.naturalWidth * k, im.naturalHeight * k);
+      applyPixelFilter(fx, W, H, job.filter);
+      frames.push(fc);
+    }
+    const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H;
+    const cx = canvas.getContext('2d');
+    const output = new mb.Output({ format: new mb.Mp4OutputFormat({ fastStart: 'in-memory' }), target: new mb.BufferTarget() });
+    const source = new mb.CanvasSource(canvas, { codec: 'avc', bitrate: mb.QUALITY_HIGH });
+    output.addVideoTrack(source, { frameRate: 30 });
+    await output.start();
+    const d = job.delay / 1000;
+    const loops = Math.max(2, Math.ceil(3 / (d * frames.length)));
+    let t = 0;
+    for (let l = 0; l < loops; l++) for (const f of frames) { cx.drawImage(f, 0, 0); await source.add(t, d); t += d; }
+    await output.finalize();
+    _freeCanvas(canvas, ...frames);
+    return new Blob([output.target.buffer], { type: 'video/mp4' });
   }
 
   // One guest's GIF inputs, fixed when the GIF starts. Start over clears the
@@ -4834,6 +4978,7 @@
         const palette = quantize(imageData.data, 256);
         await yieldUI();
         const index = applyPalette(imageData.data, palette);
+        _freeCanvas(fc);
         await yieldUI();
 
         // Explicit repeat=0 on the FIRST frame ensures the Netscape
@@ -5050,20 +5195,20 @@
   }
 
   /* Convert photo frames to MP4 video for sharing (Messenger strips GIF animation) */
-  function _framesToMp4(shots = photos) {
+  function _framesToMp4(job = _gifJob()) {
     return new Promise(async (resolve, reject) => {
       try {
         // Cap MP4 dimensions to keep recording fast — scale down proportionally
         const MP4_MAX = 640;
-        const _mp4Scale = Math.min(1, MP4_MAX / Math.max(CELL_W, CELL_H));
-        const W = Math.round(CELL_W * _mp4Scale), H = Math.round(CELL_H * _mp4Scale);
+        const _mp4Scale = Math.min(1, MP4_MAX / Math.max(job.cw, job.ch));
+        const W = Math.round(job.cw * _mp4Scale), H = Math.round(job.ch * _mp4Scale);
         const c = document.createElement('canvas');
         c.width = W; c.height = H;
         const ctx = c.getContext('2d');
 
         // Load all photo frames
         const frames = [];
-        for (const src of shots) {
+        for (const src of job.shots) {
           const img = await loadImg(src);
           frames.push(img);
         }
@@ -5083,6 +5228,7 @@
         recorder.onstop = () => {
           const ext = recMime.includes('mp4') ? 'mp4' : 'webm';
           const blob = new Blob(chunks, { type: recMime });
+          _freeCanvas(c);
           resolve({ blob, ext, mime: recMime });
         };
         recorder.onerror = e => reject(e.error || new Error('Recording failed'));
@@ -5103,7 +5249,7 @@
               (W - im.naturalWidth * s) / 2, (H - im.naturalHeight * s) / 2,
               im.naturalWidth * s, im.naturalHeight * s
             );
-            applyPixelFilter(ctx, W, H, activeFilter);
+            applyPixelFilter(ctx, W, H, job.filter);
             if (track.requestFrame) track.requestFrame();
             await new Promise(r => setTimeout(r, delayMs));
           }
@@ -5309,7 +5455,7 @@
     renderAdminStickerList();
     renderAdminEmojiList();
     renderAdminEvent();
-    _outboxAll().then(items => _tgOutboxStatus(items.length)).catch(() => {});
+    _outboxIds().then(ids => _tgOutboxStatus(ids.length)).catch(() => {});
     renderVideoOverlayPreview();
     drawLayoutPreviews();
     renderColorSwatches();
@@ -5549,47 +5695,69 @@
 
   function _tgConfigured() { return !!(TELEGRAM_BOT_TOKEN && TELEGRAM_CHAT_ID); }
 
-  /* ─── Telegram outbox ─────────────────────────────────
-     Every archive copy (photo, GIF, video) is saved on the iPad first, in
-     IndexedDB, then sent one at a time until Telegram confirms it. A Wi-Fi
-     drop, a rate limit, a guest tapping Start over or a page reload used to
-     lose files after three quick tries; now they wait and go out as soon as
-     Telegram is reachable. */
-  const _OUTBOX = 'tg-outbox';
-  let _outboxDb = null;   // Promise<IDBDatabase | null>
-  let _outboxMem = [];    // only if IndexedDB is unavailable or full
-  function _outboxOpen() {
-    if (!_outboxDb) _outboxDb = new Promise(resolve => {
+  /* ─── Outbox ──────────────────────────────────────────
+     Every archive copy for Telegram (photo, GIF, video) is saved on the iPad
+     first, in IndexedDB, then sent one at a time until Telegram confirms it.
+     Guest files that could not reach guest storage wait here too. A Wi-Fi
+     drop, a rate limit, a guest tapping Start over or a page reload can't
+     lose them. Files are stored as raw bytes: Safari can lose a Blob kept in
+     IndexedDB once the page has been closed. */
+  const _dbs = {}; // name → Promise<IDBDatabase | null>
+  function _db(name, store, opts) {
+    return _dbs[name] || (_dbs[name] = _within(5000, new Promise((resolve, reject) => {
+      const req = indexedDB.open(name, 1);
+      req.onupgradeneeded = () => req.result.createObjectStore(store, opts);
+      req.onsuccess = () => { req.result.onclose = () => { delete _dbs[name]; }; resolve(req.result); };
+      req.onerror = () => reject(req.error);
+    }), 'Storage').catch(e => { console.warn('[storage]', e.message); delete _dbs[name]; return null; }));
+  }
+  // One read or write. iPadOS can drop the database connection while the iPad
+  // sleeps; every later use then fails, so open it again and repeat once.
+  async function _idb(name, store, opts, mode, fn) {
+    for (let again = true; ; again = false) {
+      const db = await _db(name, store, opts);
+      if (!db) throw new Error('storage unavailable');
       try {
-        const req = indexedDB.open('pngbooth', 1);
-        req.onupgradeneeded = () => req.result.createObjectStore(_OUTBOX, { keyPath: 'id', autoIncrement: true });
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () => resolve(null);
-      } catch { resolve(null); }
-    });
-    return _outboxDb;
+        return await _within(20000, new Promise((resolve, reject) => {
+          const tx = db.transaction(store, mode);
+          const req = fn(tx.objectStore(store));
+          tx.oncomplete = () => resolve(req.result);
+          tx.onerror = tx.onabort = () => reject(tx.error || new Error('storage write stopped'));
+        }), 'Storage');
+      } catch (e) {
+        if (!again || _isQuotaError(e)) throw e;
+        delete _dbs[name];
+        try { db.close(); } catch {}
+      }
+    }
   }
-  function _idb(db, mode, fn) {
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(_OUTBOX, mode);
-      const req = fn(tx.objectStore(_OUTBOX));
-      tx.oncomplete = () => resolve(req.result);
-      tx.onerror = tx.onabort = () => reject(tx.error);
-    });
+  const _outboxTx = (mode, fn) => _idb('pngbooth', 'tg-outbox', { keyPath: 'id', autoIncrement: true }, mode, fn);
+  let _outboxMem = [];    // only what IndexedDB would not take; ids start with "mem"
+  async function _outboxIds() {
+    let ids = [];
+    try { ids = await _outboxTx('readonly', st => st.getAllKeys()); }
+    catch (e) { if (!_outboxMem.length) throw e; }
+    return ids.concat(_outboxMem.map(x => x.id));
   }
-  async function _outboxAll() {
-    const db = await _outboxOpen();
-    return (db ? await _idb(db, 'readonly', st => st.getAll()) : []).concat(_outboxMem);
+  async function _outboxGet(id) {
+    const item = _outboxMem.find(x => x.id === id) || await _outboxTx('readonly', st => st.get(id));
+    if (item && !item.blob) item.blob = new Blob([item.buf], { type: item.type });
+    return item;
   }
-  async function _outboxSave(item) { // add, or update a retried one
-    const db = await _outboxOpen();
-    if (db && typeof item.id !== 'string') return _idb(db, 'readwrite', st => st.put(item));
-    if (!_outboxMem.includes(item)) _outboxMem.push(Object.assign(item, { id: 'mem' + Date.now() + _outboxMem.length }));
+  async function _outboxAdd(item) {
+    try {
+      const { blob, ...rest } = item;
+      const buf = await blob.arrayBuffer();
+      await _outboxTx('readwrite', st => st.add({ ...rest, buf, type: blob.type }));
+    } catch (e) {
+      console.warn('[outbox] storage would not take it, holding in memory:', e.message);
+      _outboxMem.push({ ...item, id: 'mem' + crypto.randomUUID() });
+    }
+    _tgPump();
   }
-  async function _outboxDelete(item) {
-    if (typeof item.id === 'string') { _outboxMem = _outboxMem.filter(x => x !== item); return; }
-    const db = await _outboxOpen();
-    if (db) await _idb(db, 'readwrite', st => st.delete(item.id));
+  async function _outboxDelete(id) {
+    if (typeof id === 'string') _outboxMem = _outboxMem.filter(x => x.id !== id);
+    else await _outboxTx('readwrite', st => st.delete(id));
   }
 
   // The caption is fixed when the photo is taken, not when it finally goes out
@@ -5606,11 +5774,11 @@
   async function _tgArchive(blob, method, kind, extra, shotLayout) {
     if (!_tgConfigured() || !blob) return;
     const ext = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif', 'video/webm': 'webm' }[blob.type.split(';')[0]] || 'mp4';
-    const item = { method, blob, filename: `${_eventFilePrefix()}-${_stamp()}-${kind}.${ext}`, caption: _tgCaption(extra, shotLayout), tries: 0 };
-    try { await _outboxSave(item); }
-    catch (e) { console.warn('[telegram] outbox full, holding in memory:', e.message); delete item.id; _outboxMem.push(Object.assign(item, { id: 'mem' + Date.now() })); }
-    _tgPump();
+    await _outboxAdd({ method, blob, filename: `${_eventFilePrefix()}-${_stamp()}-${kind}.${ext}`, caption: _tgCaption(extra, shotLayout) });
   }
+
+  // Slow venue Wi-Fi: a big video gets the time it needs (100 KB/s) before we call it stuck
+  const _uploadMs = blob => Math.max(120000, blob.size / 100);
 
   // One send. Returns { ok } | { drop, why } | { why, retryAfter? }.
   async function _tgSend(item) {
@@ -5620,7 +5788,7 @@
     form.append(field, item.blob, item.filename);
     if (item.caption) form.append('caption', item.caption);
     const ac = new AbortController();
-    const timer = setTimeout(() => ac.abort(), 120000);
+    const timer = setTimeout(() => ac.abort(), _uploadMs(item.blob));
     try {
       const r = await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/${item.method}`, { method: 'POST', body: form, signal: ac.signal });
       const json = await r.json().catch(() => ({}));
@@ -5638,44 +5806,63 @@
     }
   }
 
-  let _tgPumping = false, _tgRetryTimer = null;
+  // Sends whatever is due, oldest first. A file that fails waits longer after
+  // each try while the others go ahead: one bad file must not hold up the rest.
+  let _tgPumping = false, _tgAgain = false, _tgRetryTimer = null;
+  let _tgHold = 0;               // Telegram asked us to wait until then
+  const _outboxWait = new Map(); // id → { tries, until }
   async function _tgPump() {
-    if (_tgPumping) return;
+    if (_tgPumping) { _tgAgain = true; return; }
     _tgPumping = true;
     clearTimeout(_tgRetryTimer);
-    let retryIn = 0;
+    let next = Infinity; // when the next waiting file is due
     try {
-      while (_tgConfigured()) {
-        const items = await _outboxAll();
-        _tgOutboxStatus(items.length);
-        if (!items.length) break;
-        const item = items[0];
-        const res = await _tgSend(item);
-        if (res.ok || res.drop) {
-          if (res.drop) console.warn('[telegram] Telegram refused', item.filename, '-', res.why);
-          await _outboxDelete(item);
-          continue;
+      do {
+        _tgAgain = false; next = Infinity;
+        const ids = await _outboxIds();
+        let left = ids.length, failed = 0;
+        _tgOutboxStatus(left);
+        for (const id of ids) {
+          const wait = _outboxWait.get(id) || { tries: 0, until: 0 };
+          if (wait.until > Date.now()) { next = Math.min(next, wait.until); continue; }
+          const item = await _outboxGet(id);
+          if (!item) { left--; continue; }
+          if (!item.guest && !_tgConfigured()) continue;
+          if (!item.guest && _tgHold > Date.now()) { next = Math.min(next, _tgHold); continue; }
+          item.tries = wait.tries;
+          const res = item.guest ? await _guestSend(item) : await _tgSend(item);
+          if (res.ok || res.drop) {
+            if (res.drop) console.warn('[outbox] refused', item.filename || item.path, '-', res.why);
+            await _outboxDelete(id);
+            _outboxWait.delete(id);
+            _tgOutboxStatus(--left);
+            failed = 0;
+            continue;
+          }
+          console.warn('[outbox] will retry', item.filename || item.path, '-', res.why);
+          if (res.retryAfter) _tgHold = Date.now() + res.retryAfter * 1000;
+          wait.tries++;
+          wait.until = Date.now() + (res.retryAfter ? res.retryAfter * 1000 : Math.min(60000, 2000 * 2 ** Math.min(wait.tries, 5)));
+          _outboxWait.set(id, wait);
+          next = Math.min(next, wait.until);
+          if (++failed === 3) break; // no connection: the others would fail too
         }
-        item.tries = (item.tries || 0) + 1;
-        await _outboxSave(item).catch(() => {});
-        console.warn('[telegram] will retry', item.filename, '-', res.why);
-        retryIn = res.retryAfter ? res.retryAfter * 1000 : Math.min(60000, 2000 * 2 ** Math.min(item.tries, 5));
-        break;
-      }
+      } while (_tgAgain);
     } catch (e) {
-      console.warn('[telegram] outbox error:', e.message);
-      retryIn = 10000;
+      console.warn('[outbox] error:', e.message);
+      next = Date.now() + 10000;
     } finally {
       _tgPumping = false;
     }
-    if (retryIn) _tgRetryTimer = setTimeout(_tgPump, retryIn);
+    if (next < Infinity) _tgRetryTimer = setTimeout(_tgPump, Math.max(500, next - Date.now()));
   }
+  function _tgPumpNow() { _outboxWait.forEach(w => { w.until = 0; }); _tgPump(); }
   function _tgOutboxStatus(n) {
     const el = $('tg-outbox');
     if (el) el.textContent = n ? `${n} file${n === 1 ? '' : 's'} waiting to send. They go out by themselves once Telegram is reachable.` : 'Everything has been sent to Telegram.';
   }
-  window.addEventListener('online', () => _tgPump());
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) _tgPump(); });
+  window.addEventListener('online', _tgPumpNow);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) _tgPumpNow(); });
   setTimeout(_tgPump, 3000); // files left from before a reload
 
   // FIX (HD + fast): preserve FULL print resolution (no downscale) but convert
@@ -5695,7 +5882,7 @@
         const ctx = c.getContext('2d');
         ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h);
         ctx.drawImage(img, 0, 0);
-        c.toBlob(b => { URL.revokeObjectURL(url); resolve(b); }, 'image/jpeg', 0.92);
+        c.toBlob(b => { URL.revokeObjectURL(url); _freeCanvas(c); resolve(b); }, 'image/jpeg', 0.92);
       };
       img.onerror = () => { URL.revokeObjectURL(url); resolve(null); };
       img.src = url;
@@ -5716,81 +5903,95 @@
   const SUPABASE_BUCKET   = 'booth';
   function _sbConfigured() { return !!(SUPABASE_URL && SUPABASE_ANON_KEY); }
 
-  // Upload a Blob / data: URL / blob: URL; resolves to its public URL.
-  async function _sbUpload(src, contentType, ext) {
+  // One file for guest storage. Its address is fixed up front, so a retry, now
+  // or from the outbox, always sends the same file to the same place.
+  function _guestFile(kind, blob, contentType, ext) {
+    return { guest: true, kind, blob, contentType, path: `${new Date().toISOString().slice(0, 10)}/${crypto.randomUUID()}.${ext}` };
+  }
+  // Upload it; resolves to its public URL.
+  async function _sbPut(file, tries = 3) {
     if (!_sbConfigured()) throw new Error('Guest sharing is not set up');
-    const blob = src instanceof Blob ? src : await (await fetch(src)).blob();
-    const path = `${new Date().toISOString().slice(0, 10)}/${crypto.randomUUID()}.${ext}`;
-    const publicUrl = `${SUPABASE_URL}/storage/v1/object/public/${SUPABASE_BUCKET}/${path}`;
-    let lastErr = null;
-    for (let attempt = 1; attempt <= 3; attempt++) {
+    const headers = { apikey: SUPABASE_ANON_KEY, 'Content-Type': file.contentType, 'x-upsert': 'false' };
+    // Legacy anon keys are JWTs and go in Authorization too; new
+    // sb_publishable_ keys are not JWTs and must only be sent as apikey.
+    if (!SUPABASE_ANON_KEY.startsWith('sb_')) headers.Authorization = 'Bearer ' + SUPABASE_ANON_KEY;
+    for (let attempt = 1; ; attempt++) {
       const ac = new AbortController();
-      const timer = setTimeout(() => ac.abort(), /^video\//.test(contentType) ? 120000 : 45000);
+      const timer = setTimeout(() => ac.abort(), /^video\//.test(file.contentType) ? _uploadMs(file.blob) : 45000);
       try {
-        const headers = { apikey: SUPABASE_ANON_KEY, 'Content-Type': contentType, 'x-upsert': 'false' };
-        // Legacy anon keys are JWTs and go in Authorization too; new
-        // sb_publishable_ keys are not JWTs and must only be sent as apikey.
-        if (!SUPABASE_ANON_KEY.startsWith('sb_')) headers.Authorization = 'Bearer ' + SUPABASE_ANON_KEY;
-        const r = await fetch(`${SUPABASE_URL}/storage/v1/object/${SUPABASE_BUCKET}/${path}`, {
-          method: 'POST', body: blob, signal: ac.signal, headers
+        const r = await fetch(`${SUPABASE_URL}/storage/v1/object/${SUPABASE_BUCKET}/${file.path}`, {
+          method: 'POST', body: file.blob, signal: ac.signal, headers
         });
-        clearTimeout(timer);
-        if (r.ok) return publicUrl;
-        const text = await r.text();
-        // A retry after a lost response: the file is already there
-        if (attempt > 1 && /duplicate|already exists/i.test(text)) return publicUrl;
-        throw new Error(`Upload failed (${r.status}) ${text.slice(0, 120)}`);
+        const text = r.ok ? '' : await r.text();
+        // "Already exists": an earlier try got through and only its answer was lost
+        if (r.ok || /duplicate|already exists/i.test(text)) return `${SUPABASE_URL}/storage/v1/object/public/${SUPABASE_BUCKET}/${file.path}`;
+        throw Object.assign(new Error(`Upload failed (${r.status}) ${text.slice(0, 120)}`), { status: r.status });
       } catch (err) {
+        console.warn(`[guest-link] upload attempt ${attempt}/${tries} failed:`, err.message);
+        if (attempt >= tries) throw err;
+        await sleep(attempt * 1000);
+      } finally {
         clearTimeout(timer);
-        lastErr = err;
-        console.warn(`[guest-link] upload attempt ${attempt}/3 failed:`, err.message);
-        if (attempt < 3) await sleep(attempt * 1000);
       }
     }
-    throw lastErr || new Error('Upload failed');
+  }
+  // Outbox: a guest file that could not be uploaded while the guest was here
+  async function _guestSend(item) {
+    try {
+      await _eventAdd(item.kind, await _sbPut(item, 1));
+      return { ok: true };
+    } catch (e) {
+      return { why: e.message, drop: e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429 && item.tries >= 4 };
+    }
   }
 
   // One upload per version of each output, shared by the eager background
-  // upload and the QR screen. A failed attempt is forgotten so Retry works.
-  let _sbPhoto = null; // { version, promise }
-  let _sbGif = null;   // { key, promise }
-  let _sbVideo = null; // { blob, promise }
+  // upload and the QR screen. After a failed try the file waits in the outbox
+  // (the event download still gets it) and Retry sends that same file.
+  let _sbPhoto = null; // { version, make, file, promise }
+  let _sbGif = null;   // { key, … }
+  let _sbVideo = null; // { blob, … }
+  function _sbLink(entry) {
+    if (!entry.promise) {
+      entry.promise = (async () => {
+        if (!entry.file) entry.file = await entry.make();
+        try {
+          const url = await _sbPut(entry.file);
+          _eventAdd(entry.file.kind, url);
+          return url;
+        } catch (e) {
+          if (!entry.queued) { entry.queued = true; await _outboxAdd(entry.file); }
+          throw e;
+        }
+      })();
+      entry.promise.catch(() => { entry.promise = null; });
+    }
+    return entry.promise;
+  }
   function _sbPhotoLink() {
-    if (_sbPhoto && _sbPhoto.version === _compositeVersion) return _sbPhoto.promise;
-    const entry = { version: _compositeVersion };
-    const src = _hdComposite(); // print-resolution, not the fast preview
-    entry.promise = (async () => {
-      const png = await (await fetch(await src)).blob();
-      const jpg = await _compressForTelegram(png); // full-res JPEG, 3–5× smaller
-      const url = await (jpg ? _sbUpload(jpg, 'image/jpeg', 'jpg') : _sbUpload(png, 'image/png', 'png'));
-      _eventAdd('photo', url);
-      return url;
-    })();
-    entry.promise.catch(() => { if (_sbPhoto === entry) _sbPhoto = null; });
-    return (_sbPhoto = entry).promise;
+    if (!_sbPhoto || _sbPhoto.version !== _compositeVersion) {
+      const src = _hdComposite(); // print-resolution, not the fast preview
+      _sbPhoto = { version: _compositeVersion, make: async () => {
+        const png = await (await fetch(await src)).blob();
+        const jpg = await _compressForTelegram(png); // full-res JPEG, 3–5× smaller
+        return jpg ? _guestFile('photo', jpg, 'image/jpeg', 'jpg') : _guestFile('photo', png, 'image/png', 'png');
+      } };
+    }
+    return _sbLink(_sbPhoto);
   }
   function _sbGifLink(job = _gifJob()) {
-    if (_sbGif && _sbGif.key === job.key) return _sbGif.promise;
-    const entry = { key: job.key };
-    entry.promise = (async () => {
-      // Guests get the GIF as an MP4: Stories and Messenger import that as a
-      // moving clip, while a .gif file arrives as a still image.
-      const mp4 = await _gifVideoBlob(job);
-      const url = await _sbUpload(mp4, 'video/mp4', 'mp4');
-      _eventAdd('gif', url);
-      return url;
-    })();
-    entry.promise.catch(() => { if (_sbGif === entry) _sbGif = null; });
-    return (_sbGif = entry).promise;
+    // Guests get the GIF as an MP4: Stories and Messenger import that as a
+    // moving clip, while a .gif file arrives as a still image.
+    if (!_sbGif || _sbGif.key !== job.key) _sbGif = { key: job.key, make: async () => _guestFile('gif', await _gifVideoBlob(job), 'video/mp4', 'mp4') };
+    return _sbLink(_sbGif);
   }
   function _sbVideoLink() {
-    if (_sbVideo && _sbVideo.blob === _recordedBlob) return _sbVideo.promise;
     const blob = _recordedBlob;
-    const isMp4 = (blob.type || '').includes('mp4');
-    const entry = { blob, promise: _sbUpload(blob, isMp4 ? 'video/mp4' : 'video/webm', isMp4 ? 'mp4' : 'webm')
-      .then(url => { _eventAdd('video', url); return url; }) };
-    entry.promise.catch(() => { if (_sbVideo === entry) _sbVideo = null; });
-    return (_sbVideo = entry).promise;
+    if (!_sbVideo || _sbVideo.blob !== blob) {
+      const isMp4 = (blob.type || '').includes('mp4');
+      _sbVideo = { blob, make: async () => _guestFile('video', blob, isMp4 ? 'video/mp4' : 'video/webm', isMp4 ? 'mp4' : 'webm') };
+    }
+    return _sbLink(_sbVideo);
   }
 
   // Video QR codes open save.html: an iPhone only plays a bare video link and
@@ -5805,13 +6006,23 @@
      current event, so Admin can send one download file for the whole event
      to Telegram. The list lives on this iPad; the event name also goes on
      every Telegram caption and file name. */
-  let _event = { name: '', started: Date.now(), files: [] };
-  try { _event = JSON.parse(localStorage.getItem('hb_event')) || _event; } catch {}
+  const _isEvent = e => !!e && typeof e.name === 'string' && Array.isArray(e.files);
+  let _event = _saved('hb_event', _isEvent) || { name: '', started: Date.now(), files: [] };
+  // localStorage fills up with logos, frames and sounds, and then stops saving.
+  // The list is also kept in IndexedDB; the newest copy wins.
+  const _eventTx = (mode, fn) => _idb('pngbooth-event', 'event', undefined, mode, fn);
+  const _eventReady = _eventTx('readonly', st => st.get('now')).then(e => {
+    if (_isEvent(e) && (e.saved || 0) > (_event.saved || 0)) { _event = e; renderAdminEvent(); }
+  }).catch(e => console.warn('[event]', e.message));
   function _eventSave() {
+    _event.saved = Date.now();
     try { localStorage.setItem('hb_event', JSON.stringify(_event)); } catch {}
+    _eventTx('readwrite', st => st.put(_event, 'now')).catch(e => console.warn('[event] not saved:', e.message));
     renderAdminEvent();
   }
-  function _eventAdd(kind, url) {
+  async function _eventAdd(kind, url) {
+    await _eventReady;
+    if (_event.files.some(f => f.u === url)) return; // retry and outbox both got through
     _event.files.push({ k: kind, u: url, t: Date.now() });
     _eventSave();
   }
@@ -5915,19 +6126,17 @@ document.getElementById('all').onclick = async function () {
 
   // Legacy name kept for the intake/claim code paths — now uploads to guest storage
   async function uploadPhotoToSupabase(dataUrl, contentType, ext) {
-    return _sbUpload(dataUrl, contentType || 'image/png', ext || 'png');
+    return _sbPut(_guestFile('photo', await (await fetch(dataUrl)).blob(), contentType || 'image/png', ext || 'png'));
   }
 
   function saveTelegramConfig() {
     TELEGRAM_BOT_TOKEN = ($('tg-bot-token')?.value || '').trim();
     TELEGRAM_CHAT_ID = ($('tg-chat-id')?.value || '').trim();
-    try {
-      if (TELEGRAM_BOT_TOKEN) localStorage.setItem('hb_tg_bot_token', TELEGRAM_BOT_TOKEN);
-      else localStorage.removeItem('hb_tg_bot_token');
-      if (TELEGRAM_CHAT_ID) localStorage.setItem('hb_tg_chat_id', TELEGRAM_CHAT_ID);
-      else localStorage.removeItem('hb_tg_chat_id');
-    } catch {}
-    _tgPump(); // files that waited for a working token / chat
+    if (TELEGRAM_BOT_TOKEN) _safeSetItem('hb_tg_bot_token', TELEGRAM_BOT_TOKEN);
+    else localStorage.removeItem('hb_tg_bot_token');
+    if (TELEGRAM_CHAT_ID) _safeSetItem('hb_tg_chat_id', TELEGRAM_CHAT_ID);
+    else localStorage.removeItem('hb_tg_chat_id');
+    _tgPumpNow(); // files that waited for a working token / chat
   }
 
   function _restoreTelegramConfig() {
@@ -6318,7 +6527,7 @@ document.getElementById('all').onclick = async function () {
   /* Camera sound customization */
   function setSoundPreset(name) {
     _soundPreset = name;
-    try { localStorage.setItem('hb_sound_preset', name); } catch {}
+    _safeSetItem('hb_sound_preset', name);
     ['default','classic','silent','custom'].forEach(n => {
       const btn = $('snd-'+n);
       if (btn) btn.classList.toggle('active', n===name);
@@ -6754,7 +6963,7 @@ document.getElementById('all').onclick = async function () {
     const idx = _customFilters.findIndex(f => f.id === _editingFilter.id);
     if (idx >= 0) _customFilters[idx] = _editingFilter;
     else _customFilters.push(_editingFilter);
-    try { localStorage.setItem('hb_custom_filters', JSON.stringify(_customFilters)); } catch {}
+    _safeSetItem('hb_custom_filters', JSON.stringify(_customFilters));
     _editingFilter = null;
     $('cf-editor').style.display = 'none';
     renderCustomFilterList();
@@ -6771,7 +6980,7 @@ document.getElementById('all').onclick = async function () {
   function deleteCustomFilter(id) {
     if (!confirm('Delete this filter?')) return;
     _customFilters = _customFilters.filter(f => f.id !== id);
-    try { localStorage.setItem('hb_custom_filters', JSON.stringify(_customFilters)); } catch {}
+    _safeSetItem('hb_custom_filters', JSON.stringify(_customFilters));
     renderCustomFilterList();
     renderPreviewFilterPills();
   }
@@ -6865,9 +7074,8 @@ document.getElementById('all').onclick = async function () {
     { id: 'cold',    name: 'Cold' },
     { id: 'disposable', name: 'Disposable' }
   ];
-  let _filterVisibility = null;
-  try { _filterVisibility = JSON.parse(localStorage.getItem('hb_filter_visibility') || 'null'); } catch {}
-  if (!_filterVisibility || typeof _filterVisibility !== 'object') {
+  let _filterVisibility = _saved('hb_filter_visibility', _isObj);
+  if (!_filterVisibility) {
     _filterVisibility = {};
     BUILTIN_FILTERS.forEach(f => _filterVisibility[f.id] = true);
   }
@@ -6880,7 +7088,7 @@ document.getElementById('all').onclick = async function () {
   }
   function setFilterVisible(id, on) {
     _filterVisibility[id] = !!on;
-    try { localStorage.setItem('hb_filter_visibility', JSON.stringify(_filterVisibility)); } catch {}
+    _safeSetItem('hb_filter_visibility', JSON.stringify(_filterVisibility));
     renderPreviewFilterPills();
   }
 
@@ -6936,12 +7144,7 @@ document.getElementById('all').onclick = async function () {
 
   /* ── Enabled layouts ────────────────────────────── */
   const ALL_LAYOUTS = ['single','double','strip','mini','strip4','quad','video'];
-  let _enabledLayouts = null;
-  try {
-    const raw = localStorage.getItem('hb_enabled_layouts');
-    if (raw) _enabledLayouts = JSON.parse(raw);
-  } catch {}
-  if (!_enabledLayouts) _enabledLayouts = ALL_LAYOUTS.slice();
+  let _enabledLayouts = _saved('hb_enabled_layouts', v => Array.isArray(v) && v.some(n => ALL_LAYOUTS.includes(n))) || ALL_LAYOUTS.slice();
   function isLayoutEnabled(name) { return _enabledLayouts.indexOf(name) >= 0; }
   function toggleLayout(name, on) {
     const idx = _enabledLayouts.indexOf(name);
@@ -6949,7 +7152,7 @@ document.getElementById('all').onclick = async function () {
     else if (!on && idx >= 0) _enabledLayouts.splice(idx, 1);
     // Ensure at least one layout remains enabled
     if (_enabledLayouts.length === 0) { _enabledLayouts.push('single'); _syncEnabledLayoutsUI(); return; }
-    try { localStorage.setItem('hb_enabled_layouts', JSON.stringify(_enabledLayouts)); } catch {}
+    _safeSetItem('hb_enabled_layouts', JSON.stringify(_enabledLayouts));
     applyEnabledLayouts();
   }
   function applyEnabledLayouts() {
@@ -6998,15 +7201,11 @@ document.getElementById('all').onclick = async function () {
 
   /* ── Feature toggles ───────────────────────────── */
   const FEATURE_DEFAULTS = { editBtn: true, userSticker: true, mirrorToggle: true };
-  let _features = Object.assign({}, FEATURE_DEFAULTS);
-  try {
-    const raw = localStorage.getItem('hb_features');
-    if (raw) _features = Object.assign({}, FEATURE_DEFAULTS, JSON.parse(raw));
-  } catch {}
+  let _features = Object.assign({}, FEATURE_DEFAULTS, _saved('hb_features', _isObj));
 
   function toggleFeature(key, enabled) {
     _features[key] = enabled;
-    try { localStorage.setItem('hb_features', JSON.stringify(_features)); } catch {}
+    _safeSetItem('hb_features', JSON.stringify(_features));
     applyFeatures();
   }
 
@@ -7423,7 +7622,7 @@ document.getElementById('all').onclick = async function () {
     _logoScale = Number(pct) || 100;
     const lbl = $('logo-size-label');
     if (lbl) lbl.textContent = _logoScale + '%';
-    try { localStorage.setItem('hb_logo_scale', String(_logoScale)); } catch {}
+    _safeSetItem('hb_logo_scale', String(_logoScale));
     _applyLogoScale();
   }
   function _applyLogoScale() {
@@ -7447,13 +7646,13 @@ document.getElementById('all').onclick = async function () {
   /* Countdown timer setting */
   function setCountdownSecs(n) {
     countdownSecs = n;
-    try { localStorage.setItem(LS_COUNTDOWN, String(n)); } catch {}
+    _safeSetItem(LS_COUNTDOWN, String(n));
     document.querySelectorAll('.cd-btn').forEach(b => b.classList.toggle('active', Number(b.dataset.cd) === n));
   }
 
   function setFirstCountdownExtra(n) {
     firstCountdownExtra = n;
-    try { localStorage.setItem('hb_first_countdown_extra', String(n)); } catch {}
+    _safeSetItem('hb_first_countdown_extra', String(n));
     document.querySelectorAll('.cd1-btn').forEach(b => b.classList.toggle('active', Number(b.dataset.cd1) === n));
   }
 
@@ -7462,8 +7661,10 @@ document.getElementById('all').onclick = async function () {
   /* ════════════════════════��══════════════════════════
      CUSTOM EDITOR — stickers & photos on composite
   ═══════════════════════════════════════════════════ */
-  function openEditor() {
-    if (!compositeDataUrl) { notify('No photo yet.'); return; }
+  async function openEditor() {
+    const src = await _hdComposite(); // print size, not the quick preview
+    if (!src) { notify('No photo yet.'); return; }
+    if (!$('preview').classList.contains('active')) return; // moved on meanwhile
     _editorItems = [];
     _editorDrag = null;
     _editorSel = -1;
@@ -7486,7 +7687,7 @@ document.getElementById('all').onclick = async function () {
       canvas.addEventListener('touchmove', editorTouchMove, { passive: false });
       canvas.addEventListener('touchend', editorTouchEnd);
     };
-    img.src = compositeDataUrl;
+    img.src = src;
   }
 
   // Back discards the stickers and returns to "Looking good", where the editor opens from
@@ -7769,6 +7970,7 @@ document.getElementById('all').onclick = async function () {
     const canvas = $('editor-canvas');
     compositeDataUrl = canvas.toDataURL('image/png');
     _compositeVersion++;
+    _renderGen++; // a render still running must not replace it
     _hdRenderPromise = null; // the edited canvas is now the final composite
     const compImg = $('composite-img');
     if (compImg) compImg.src = compositeDataUrl;
@@ -7784,7 +7986,7 @@ document.getElementById('all').onclick = async function () {
     const reader = new FileReader();
     reader.onload = e => {
       _customStickers.push(e.target.result);
-      try { localStorage.setItem('hb_custom_stickers', JSON.stringify(_customStickers)); } catch {}
+      _safeSetItem('hb_custom_stickers', JSON.stringify(_customStickers));
       renderAdminStickerList();
     };
     reader.readAsDataURL(file);
@@ -7792,7 +7994,7 @@ document.getElementById('all').onclick = async function () {
   }
 
   function _saveStickerEmojis() {
-    try { localStorage.setItem('hb_sticker_emojis', JSON.stringify(_stickerEmojis)); } catch {}
+    _safeSetItem('hb_sticker_emojis', JSON.stringify(_stickerEmojis));
     renderAdminEmojiList();
   }
   // Typed or pasted text → its emojis (whole emoji, incl. skin tones, flags and ZWJ families)
@@ -7829,7 +8031,7 @@ document.getElementById('all').onclick = async function () {
 
   function removeCustomSticker(idx) {
     _customStickers.splice(idx, 1);
-    try { localStorage.setItem('hb_custom_stickers', JSON.stringify(_customStickers)); } catch {}
+    _safeSetItem('hb_custom_stickers', JSON.stringify(_customStickers));
     renderAdminStickerList();
   }
 
@@ -8200,17 +8402,15 @@ document.getElementById('all').onclick = async function () {
   function _restoreLayoutSizes() {
     try {
       // New per-layout format
-      const rawV2 = localStorage.getItem('hb_layout_sizes_v2');
-      if (rawV2) {
-        const parsed = JSON.parse(rawV2);
+      const parsed = _saved('hb_layout_sizes_v2', _isObj);
+      if (parsed) {
         Object.keys(LAYOUT_SIZES).forEach(k => {
           if (parsed[k]) LAYOUT_SIZES[k] = Object.assign({}, LAYOUT_SIZE_DEFAULTS, parsed[k]);
         });
       } else {
         // Legacy: single global settings → apply to all layouts
-        const raw = localStorage.getItem('hb_layout_sizes');
-        if (raw) {
-          const s = JSON.parse(raw);
+        const s = _saved('hb_layout_sizes', _isObj);
+        if (s) {
           Object.keys(LAYOUT_SIZES).forEach(k => {
             LAYOUT_SIZES[k] = Object.assign({}, LAYOUT_SIZE_DEFAULTS, s);
           });
@@ -8302,6 +8502,14 @@ document.getElementById('all').onclick = async function () {
     ).join('');
   }
 
+  // Only the old claim links (?photo= / ?video=) send email, so only they load EmailJS
+  function _loadEmailJs() {
+    const el = document.createElement('script');
+    el.src = 'https://cdn.jsdelivr.net/npm/@emailjs/browser@4.4.1/dist/email.min.js';
+    el.onload = () => emailjs.init({ publicKey: EMAILJS_PUBLIC_KEY });
+    document.head.appendChild(el);
+  }
+
   /* ─── Init ────── */
   (function init() {
     // Detect claim flow
@@ -8320,9 +8528,7 @@ document.getElementById('all').onclick = async function () {
       $('claim-img').style.display = 'none';
       // Show a video icon placeholder
       $('claim-img').insertAdjacentHTML('afterend', '<div style="padding:20px;text-align:center;color:var(--muted);font-size:2rem"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:40px;height:40px;vertical-align:-10px"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M7 3v18"/><path d="M3 7.5h4"/><path d="M3 12h18"/><path d="M3 16.5h4"/><path d="M17 3v18"/><path d="M17 7.5h4"/><path d="M17 16.5h4"/></svg> Video ready</div>');
-      if (EMAILJS_PUBLIC_KEY && typeof emailjs !== 'undefined') {
-        emailjs.init({ publicKey: EMAILJS_PUBLIC_KEY });
-      }
+      _loadEmailJs();
       showScreen('claim-screen');
       return;
     }
@@ -8340,9 +8546,7 @@ document.getElementById('all').onclick = async function () {
         $('claim-form').appendChild(gifInput);
       }
       // Init EmailJS for claim screen email sending
-      if (EMAILJS_PUBLIC_KEY && typeof emailjs !== 'undefined') {
-        emailjs.init({ publicKey: EMAILJS_PUBLIC_KEY });
-      }
+      _loadEmailJs();
       showScreen('claim-screen');
       return;
     }
@@ -8401,7 +8605,6 @@ document.getElementById('all').onclick = async function () {
     // Restore video duration
     const _savedVidDur = localStorage.getItem('hb_vid_dur');
     if (_savedVidDur) {
-      videoDuration = parseInt(_savedVidDur);
       const sl = $('vid-dur-slider'); if (sl) sl.value = videoDuration;
       const lb = $('vid-dur-label'); if (lb) lb.textContent = videoDuration + 's';
     }
@@ -8419,12 +8622,14 @@ document.getElementById('all').onclick = async function () {
     applyEnabledLayouts();
     // Re-adapt grid on orientation/resize changes
     window.addEventListener('resize', _adaptGridColumns);
-    // Init EmailJS v4 once on page load
-    if (EMAILJS_PUBLIC_KEY && typeof emailjs !== 'undefined') {
-      emailjs.init({ publicKey: EMAILJS_PUBLIC_KEY });
-    }
     // A reload always starts a fresh guest; drop any state saved by older versions
     _clearSession();
+    // Ask the iPad not to clear the booth's settings and waiting files when space is short
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+    // Keep a copy of the app on the iPad so it opens without internet (sw.js)
+    if (navigator.serviceWorker) navigator.serviceWorker.register('sw.js').catch(e => console.warn('[offline copy]', e.message));
+    // Have the GIF and video tools ready before the first guest needs them
+    setTimeout(() => { _loadGifenc().catch(() => {}); _loadMediabunny().catch(() => {}); }, 1500);
   })();
 </script>
 </body>

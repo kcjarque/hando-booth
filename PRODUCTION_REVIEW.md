@@ -1,3 +1,45 @@
+# Robustness audit — v6.6
+Date: 2026-12-24 · Baseline: v6.5 (commit e25f619, live) → v6.6 (branch `robust-v66`) · No feature changes
+
+## Verdict
+**Ready to deploy.** Every weak point found below is fixed and has its own failure test. Two things outside the code still hold the booth back: the exposed Telegram token and admin password (Security), and a check on a real iPad.
+
+## Scorecard (before → after)
+10 = no known weakness left, and proven in Safari's engine. 9 = the same, but one part can only be proven on a real iPad or with the real service.
+
+| Area | Before | After | What was wrong | Proof |
+|---|:-:|:-:|---|---|
+| Opening the booth | 2 | 10 | One slow outside host stopped it from opening. A refresh without internet gave a dead page. One damaged setting crashed it | NET1, NET3, NET4, SET1 |
+| Camera | 3 | 9 | Could hang on "Starting camera…" for good. Did not come back after sleep. Could take the same frozen picture for every shot | CAM1–CAM7 |
+| Photos | 4 | 10 | Continue right after a filter saved the photo without it. Mirror then leaving put the last guest's photos in the next session | TG4, TG5, PRIV1, EDIT1 |
+| Video recording | 3 | 9 | Every clip lost its last ~0.7 s in Safari. A recorder that failed to start gave no message | REC1, REC2, WebKit |
+| GIF and QR codes | 4 | 9 | Both depended on outside hosts. A QR that failed never came back by itself | NET2, NET5, GIF1 |
+| Telegram archive | 4 | 9 | One stuck file blocked all the others. After iPad sleep nothing was sent until a refresh. Strips could arrive with blank slots | TG1–TG6, DAY1 |
+| Event download | 4 | 9 | Files that missed their upload were never added. The list was lost when storage was full | NET6, SET2 |
+| Long event day | 6 | 9 | 32 MB of picture memory left behind per guest. The iPad could sleep, or clear the booth's data | DAY1, DAY2, SET3 |
+| Guest phone page | 6 | 9 | The button stayed dead on a weak signal | SAVE1 |
+| Security | 4 | 4 | Not code. Telegram token and admin password are still exposed | B2, B3 below |
+
+## Test results
+| Suite | v6.5 | v6.6 |
+|---|:-:|:-:|
+| `tests/robustness.py` (failures) | 2/30 | 30/30 |
+| `tests/regression.py` (features) | 68/68 | 68/68 |
+| `tests/webkit/run.sh` (Safari's engine) | recordings lose their ending | 17/17 |
+| 7 screens in 2 orientations, against v6.5 | | 14/14 pixel-identical |
+
+## Not verified
+- A real iPad: camera after real sleep, a full event day, and Add to Home Screen.
+- Real Telegram and Supabase traffic. Both are faked in every test, so nothing reached the client's chat.
+- Older iPads without H.264 encoding: simulated only.
+
+## Still open
+- B2 and B3 (below): new Telegram token, new admin password.
+- M6: logos, frames and sounds share about 5 MB of iPad storage. A full storage is now reported instead of failing silently, but the limit is the same.
+- M1, M8, L1 (below): unchanged.
+
+---
+
 # Production Review — PNG Booth (hando-booth)
 Date: 2026-10-24 · Reviewer: Claude · Scope: launch gate, every feature, scored 1–10
 Baseline: v5.20 (commit b217585) → v6.0 (uncommitted working tree)

@@ -1,0 +1,81 @@
+<!doctype html><meta charset="utf-8"><body style="margin:0"><iframe id="f" style="width:820px;height:1180px;border:0" allow="camera;microphone"></iframe>
+<script>
+const f = document.getElementById('f'), out = [];
+const post = (p, b) => fetch(p, { method: 'POST', body: b });
+const say = (name, ok, detail = '') => { out.push({ name, ok: !!ok, detail: String(detail) }); post('/__log', (ok ? 'PASS ' : 'FAIL ') + name + ' — ' + detail); };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const ev = code => f.contentWindow.eval(code);
+const until = async (code, secs) => { for (let i = 0; i < secs * 5; i++) { try { if (ev(code)) return true; } catch {} await sleep(200); } return false; };
+const load = src => new Promise(r => { f.onload = () => r(); f.src = src; });
+const step = async (name, fn) => { try { await fn(); } catch (e) { say(name, false, 'crashed: ' + e.message); } };
+const mocks = `
+  window.__sent = []; window.__up = []; window.__online = true;
+  { const real = window.fetch.bind(window);
+    window.fetch = async (u, o) => { u = String(u && u.url || u);
+      if (/telegram|supabase/.test(u)) { if (!window.__online) throw new TypeError('Load failed');
+        if (/telegram/.test(u)) { const b = [...o.body.values()].find(v => v instanceof Blob); await b.arrayBuffer(); window.__sent.push([u.split('/').pop(), b]); return new Response('{"ok":true}'); }
+        await o.body.arrayBuffer(); window.__up.push([u, o.body]); return new Response('{}'); }
+      return real(u, o); }; }
+  countdownSecs = 1; 0`;
+(async () => {
+  localStorage.clear(); for (const d of ['pngbooth', 'pngbooth-event']) await new Promise(r => { const q = indexedDB.deleteDatabase(d); q.onsuccess = q.onerror = q.onblocked = r; });
+  localStorage.setItem('hb_tg_bot_token', '1:T'); localStorage.setItem('hb_tg_chat_id', '-1');
+  await load('/'); await sleep(2500); ev(mocks);
+  await step('opens', async () => say('opens, no outside hosts', ev("typeof startBooth === 'function' && typeof QRCode === 'function'"), ev("performance.getEntriesByType('resource').filter(r => !r.name.startsWith(location.origin)).map(r => r.name).join() || 'none loaded'")));
+  await step('libraries', async () => { const t = ev('Promise.all([_loadGifenc(), _loadMediabunny()])'); await t; say('GIF and video tools load from the booth itself', true, 'canEncode avc=' + await ev("_loadMediabunny().then(m => m.canEncodeVideo('avc'))")); });
+  await step('photo session', async () => {
+    ev("document.querySelector('.layout-card[data-layout=strip]').click(); startBooth(); 0");
+    say('camera screen', await until("document.querySelector('.screen.active').id === 'camera'", 10));
+    await sleep(800); ev('startCapture(); 0');
+    say('3 photos taken', await until("document.querySelector('.screen.active').id === 'preview' && photos.length === 3 && photos[0] !== photos[1] && photos[1] !== photos[2]", 25), ev('photos.length'));
+    ev("setFilter('bw'); continueFlow(); 0");
+    say('save screen', await until("document.querySelector('.screen.active').id === 'gif-screen'", 15));
+    say('GIF made', await until('!!gifUrl', 25));
+    ev('doGetQR(); 0');
+    say('both QR codes', await until("document.querySelectorAll('#qr-photo canvas, #qr-gif canvas').length === 2", 30));
+    say('photo + HD GIF reach Telegram', await until('__sent.length === 2', 30), ev("__sent.map(s => s[0] + ' ' + s[1].type + ' ' + Math.round(s[1].size / 1024) + ' KB').join(', ')"));
+    for (const [m, b] of ev('__sent')) await post('/__file/' + m + (b.type.includes('jpeg') ? '.jpg' : b.type.includes('mp4') ? '.mp4' : '.gif'), b);
+    ev('startOver(); 0');
+  });
+  await step('outage', async () => {
+    ev("__online = false; __sent.length = 0; __up.length = 0; document.querySelector('.layout-card[data-layout=single]').click(); startBooth(); 0");
+    await until("document.querySelector('.screen.active').id === 'camera'", 10); await sleep(600); ev('startCapture(); 0');
+    await until("document.querySelector('.screen.active').id === 'preview'", 15); ev('continueFlow(); 0'); await sleep(7000); ev('goHome(); 0');
+    const waiting = (await ev('_outboxIds()')).length;
+    await load('/'); await sleep(1500); ev(mocks); // refreshed with files waiting
+    say('files wait through an outage and a refresh, then go out', waiting === 2 && await until("__sent.length === 1 && __up.length === 1", 25), 'waiting ' + waiting + ', sent ' + ev("__sent.length + __up.length") + ', bytes ' + ev("[...__sent, ...__up].map(x => x[1].size).join('/')"));
+    say('event list has them', await until('_event.files.length === 3', 5), ev('_event.files.length'));
+  });
+  await step('storage dropped', async () => {
+    await ev('(async () => { (await _dbs.pngbooth).close(); })()'); ev("__sent.length = 0; _tgArchive(new Blob(['x'.repeat(5000)], { type: 'image/jpeg' }), 'sendDocument', 'photo', '', 'single'); 0");
+    say('still sends after iPadOS drops the storage connection', await until('__sent.length === 1', 15));
+  });
+  await step('video', async () => {
+    ev("videoDuration = 5; document.querySelector('.layout-card[data-layout=video]').click(); startBooth(); 0");
+    await until("document.querySelector('.screen.active').id === 'camera'", 10); await sleep(600); ev('__sent.length = 0; toggleRecording(); 0');
+    const ok = await until("document.querySelector('.screen.active').id === 'video-preview'", 25);
+    say('video recorded and previewed', ok, ok ? ev("_recordedBlob.type + ' ' + Math.round(_recordedBlob.size / 1024) + ' KB'") : ev("document.querySelector('.screen.active').id + ' ' + document.getElementById('toast').textContent"));
+    if (ok) { const len = await ev("new Promise(r => { const v = document.createElement('video'); v.onloadedmetadata = () => r(v.duration); v.src = _recordedBlobUrl; })"); say('recording keeps its ending', len > 4.6 && len < 5.4, 'set to 5 s, file is ' + len.toFixed(2) + ' s'); await post('/__file/video.mp4', ev('_recordedBlob')); say('video QR', await until("!!document.querySelector('#video-qr canvas')", 15)); }
+    ev('goHome(); 0');
+  });
+  await step('camera lost', async () => {
+    ev("document.querySelector('.layout-card[data-layout=double]').click(); startBooth(); 0"); await until("document.querySelector('.screen.active').id === 'camera'", 10); await sleep(500);
+    ev('stream.getVideoTracks()[0].stop(); startCapture(); 0');
+    say('camera lost before the shot: comes back', await until("document.querySelector('.screen.active').id === 'preview' && photos.length === 2 && photos[0] !== photos[1]", 25));
+    ev('goHome(); 0');
+  });
+  await step('offline copy', async () => {
+    if (!navigator.serviceWorker) return say('offline copy', true, 'skipped: this window has no service workers (Safari does)');
+    const reg = await Promise.race([navigator.serviceWorker.ready, sleep(8000)]);
+    if (!reg) return say('offline copy installs', false);
+    await post('/__down', '1');
+    await load('/'); await sleep(1500);
+    say('opens with the server unreachable', (() => { try { return ev("typeof startBooth === 'function' && typeof QRCode === 'function' && document.fonts.check('700 20px Fredoka')"); } catch (e) { return false; } })());
+    const lib = await ev('_loadMediabunny().then(() => true, e => e.message)'); say('tools load with the server unreachable', lib === true, lib);
+    await post('/__down', '0');
+    await reg.unregister(); for (const k of await caches.keys()) await caches.delete(k);
+  });
+  localStorage.clear();
+  await post('/__done', JSON.stringify({ ua: navigator.userAgent, out }));
+})().catch(e => post('/__done', JSON.stringify({ crash: e.message, out })));
+</script>

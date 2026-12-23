@@ -71,7 +71,8 @@ def launch(p):
 
 def new_page(browser, size=PORTRAIT, uploads=None, camera=True):
     ctx = browser.new_context(viewport={'width': size[0], 'height': size[1]},
-                              permissions=['camera', 'microphone'] if camera else [])
+                              permissions=['camera', 'microphone'] if camera else [],
+                              service_workers='block')  # the offline copy would bypass the mocks
     ctx.add_init_script("""
       localStorage.setItem('hb_tg_bot_token', '123456:TEST');
       localStorage.setItem('hb_tg_chat_id', '-100123');
@@ -561,11 +562,11 @@ with sync_playwright() as p:
             route.fulfill(status=200, content_type='application/json', body='{"ok":true,"result":{}}')
         pg.unroute('https://api.telegram.org/**'); pg.route('https://api.telegram.org/**', flaky)
         start(pg, 'strip'); capture(pg); to_save_screen(pg); pg.wait_for_timeout(3000)
-        waiting = pg.evaluate('_outboxAll().then(i => i.length)')
+        waiting = pg.evaluate('_outboxIds().then(i => i.length)')
         pg.reload(); pg.wait_for_timeout(500)
         state['down'] = False
         check(f'Telegram down: {waiting} files wait on the iPad, survive a reload, then send', waiting == 2 and wait_tg(pg, ['sendDocument', 'sendAnimation'], 20), str(tg_methods(pg)))
-        check('outbox empty once sent', pg.evaluate('_outboxAll().then(i => i.length)') == 0)
+        check('outbox empty once sent', pg.evaluate('_outboxIds().then(i => i.length)') == 0)
         pg.context.close()
 
         # Rate limited for a few seconds (Telegram 429 with retry_after)

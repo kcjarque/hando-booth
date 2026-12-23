@@ -61,25 +61,34 @@
 
     const video = document.createElement('video');
     Object.assign(video, { src: url, autoplay: true, muted: true, loop: true, playsInline: true, controls: kind === 'video' });
-    video.onerror = () => fail('This file isn’t available anymore.');
+    // A weak signal also stops playback; only say it's gone when it really is
+    video.onerror = () => fetch(url, { method: 'HEAD' })
+      .then(r => { if (r.status >= 400 && r.status < 500) fail('This file isn’t available anymore.'); }, () => {});
     document.getElementById('media').appendChild(video);
 
-    // Fetch the file now: iOS only opens the share sheet straight from the tap
+    // Shows the best button for what we have so far
     let file = null;
-    fetch(url)
-      .then(r => { if (!r.ok) throw new Error(r.status); return r.blob(); })
-      .then(blob => { file = new File([blob], name, { type: match[1] === 'webm' ? 'video/webm' : 'video/mp4' }); })
-      .catch(() => {})
-      .finally(() => {
-        const share = isIOS && file && navigator.canShare && navigator.canShare({ files: [file] });
-        btn.disabled = false;
-        btn.textContent = share ? 'Save to Photos' : 'Download';
-        hint.textContent = share ? 'Then tap “Save Video”.' : 'It saves to your phone’s downloads.';
-        btn.onclick = () => {
-          if (!share) { location.href = download; return; }
-          navigator.share({ files: [file] }).catch(e => { if (e.name !== 'AbortError') location.href = download; });
-        };
-      });
+    function ready() {
+      if (!btn.isConnected) return; // the file is gone
+      const share = isIOS && file && navigator.canShare && navigator.canShare({ files: [file] });
+      btn.disabled = false;
+      btn.textContent = share ? 'Save to Photos' : 'Download';
+      hint.textContent = share ? 'Then tap “Save Video”.' : 'It saves to your phone’s downloads.';
+      btn.onclick = () => {
+        if (!share) { location.href = download; return; }
+        navigator.share({ files: [file] }).catch(e => { if (e.name !== 'AbortError') location.href = download; });
+      };
+    }
+    if (!isIOS) ready();
+    else {
+      // Fetch the file now: iOS only opens the share sheet straight from the tap
+      const wait = setTimeout(ready, 20000); // slow signal: offer the plain download meanwhile
+      fetch(url)
+        .then(r => { if (!r.ok) throw new Error(r.status); return r.blob(); })
+        .then(blob => { file = new File([blob], name, { type: match[1] === 'webm' ? 'video/webm' : 'video/mp4' }); })
+        .catch(() => {})
+        .finally(() => { clearTimeout(wait); ready(); });
+    }
   }
 </script>
 </body>

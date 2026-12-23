@@ -99,7 +99,7 @@ If a filter is changed before a previous render completes, both renders run conc
 - **Drive base64**: FileReader + slice after `base64,` (recorder MIME types contain commas; spreading bytes into fromCharCode overflows the stack).
 - **Home layout**: no `justify-content:center` on the scrolling #home (top overflow is unreachable); 4 columns when 7 layouts are on; landscape caps card height.
 - **Brand**: `BRAND` / `FILE_PREFIX` constants — guest-facing name is PNG Booth.
-- **Regression suite**: `python3 tests/regression.py` (serve on :3003 first). Run it before every push.
+- **Regression suite**: `python3 tests/regression.py` (serve on :3003 first). Run it before every push, with the two suites in note 35.
 
 ### 31. v6.2 feedback round (2026-10-25)
 - **Stories / Messenger need a regular MP4.** MediaRecorder writes fragmented MP4 and a .gif imports as a still. `_socialMp4()` remuxes recordings (mediabunny 1.61.3 from jsDelivr, no re-encode); `_gifVideoBlob()` encodes the GIF frames to H.264 MP4 (WebCodecs) and that is the GIF guest link. Both fall back to the original file if mediabunny can't load.
@@ -123,6 +123,19 @@ If a filter is changed before a previous render completes, both renders run conc
 - **iPhone save page** `save.html?t=gif|video&f=YYYY-MM-DD/<uuid>.mp4`: GIF and video QR codes open it (`_guestQrUrl`). iOS gets Save to Photos (Web Share with the prefetched file → Save Video); other phones get a Supabase `?download=` attachment. Only paths in the `booth` bucket are accepted. The photo QR still points straight at the JPEG (long-press saves it on iPhone).
 - **Event download**: Admin → Sharing → Event. The name goes on every Telegram caption and file name. Each guest file this iPad uploads to Supabase is listed in `hb_event` (localStorage, per iPad). "Send event download to Telegram" sends `<event>-download.html`; opened on a computer, Download all fetches every file (CORS `*`) and saves one ZIP (JSZip 3.10.1 from cdnjs). No listing permission was added to the bucket.
 
+### 35. v6.6 robustness pass (2026-12-24) — no feature changes, see PRODUCTION_REVIEW.md
+- **Nothing the booth needs comes from an outside host.** Fredoka, qrcodejs, gifenc and mediabunny are in `lib/`, with the version in the file name. Do not call that folder `vendor`: GitHub Pages' Jekyll build skips it. `_loadLib()` retries with a new address. EmailJS loads only on old claim links. Never add a blocking `<script>`/`<link>` to another host: one that hangs stops the booth from opening.
+- **Offline copy** (`sw.js`): page = network first, saved copy after 4 s; `lib/` = saved copy first. A new file there goes in `FILES` and needs a higher `CACHE`. The kill switch is in the file's header. Playwright contexts need `service_workers='block'` when they mock requests.
+- **Recording: `start()` with no time slice, then `stop()`.** In Safari, `requestData()` or a `start(100)` slice right before `stop()` drops the last ~0.7 s. Do not add either back.
+- **Camera**: every request goes through `_getCamera()` (15 s limit) and `startCamera()` (one at a time). `_ensureCamera()` runs before every shot, `_reviveCamera()` after sleep. `snap()` throws on an empty picture and `_takeShot()` tries once more.
+- **Renders use `_compositeJob()`**, a snapshot, never the globals. `_hdRenderPromise` is set as soon as a render starts; `continueFlow()` waits for `_previewRender`.
+- **Outbox**: files are stored as raw bytes (`buf` + `type`; old `blob` items still send). Each file has its own wait time, so one bad file can't block the rest. Guest files that fail to upload wait here too (`guest: true`). `_idb()` reopens a dropped connection. Tests count with `_outboxIds()`.
+- **Event list** is in localStorage and in IndexedDB `pngbooth-event`; the newest `saved` wins.
+- **Saved settings** are read with `_saved(key, check)`, so a damaged value counts as not saved. Admin settings are written with `_safeSetItem()`, which reports a full storage.
+- **Canvases**: `_freeCanvas()` after every temporary one. iPads cap the total memory.
+- The iPad is asked to keep the booth's data (`storage.persist()`) and the screen stays awake while the booth is open.
+- **Tests**: `tests/regression.py` (features), `tests/robustness.py` (failures: outage, sleep, full storage, 40 guests; about 12 min), `sh tests/webkit/run.sh` (a full session in Safari's engine; needs swiftc, not Xcode). Run all three before a push.
+
 ---
 
 ## Architecture
@@ -131,7 +144,7 @@ If a filter is changed before a previous render completes, both renders run conc
 - **5 screens:** `#home`, `#camera`, `#preview`, `#gif-screen`, `#video-preview`, `#thankyou`
 - **Filters:** Pixel manipulation in `applyPixelFilter()`. 14 built-in + custom filters with 13 adjustable params.
 - **Composite:** `buildComposite()` draws each photo into a cell canvas, applies pixel filter, stamps onto main canvas with sharp corners (no rounding).
-- **GIF:** `gifenc` (v1.0.3) via dynamic `import()` from unpkg CDN. Pure-JS encoder — no Web Workers, no CORS issues, works on ALL browsers including iOS Safari. Replaced `gif.js` in v4.8.
+- **GIF:** `gifenc` (v1.0.3) via dynamic `import()` from `lib/`. Pure-JS encoder — no Web Workers, no CORS issues, works on ALL browsers including iOS Safari. Replaced `gif.js` in v4.8.
 - **Video:** MediaRecorder from canvas stream + audio tracks. Supports overlay compositing.
 - **Guest links:** Supabase project `hando-booth` (ref `wdzsjgwhhohxlrzxojgq`, HandoCrafted org, free plan). Bucket `booth` (public read, anon insert-only, see `supabase/booth-storage.sql`). Free projects pause after ~7 idle days — a daily Vercel cron (`keepalive/`, project `conex1/png-booth-keepalive`, 03:17 UTC) calls `keepalive()`. Redeploy with `vercel deploy --prod --cwd keepalive --scope conex1`; test with `vercel crons run /api/keepalive --scope conex1` from `keepalive/`. Old v5.4 bucket `photos` (273 guest photos, Apr–May 2026) is kept for old links but has no anon policies — never re-add list/upload rules to it.
 - **Telegram:** Operator archive of photos/GIFs/videos via Bot API. Config stored in localStorage (`hb_tg_bot_token`, `hb_tg_chat_id`). Not used for guest links since v6.0.
