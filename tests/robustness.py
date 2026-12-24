@@ -122,7 +122,9 @@ def page_for(init='', cdn=None, sw=False, goto=True):
 
 
 def screen(pg): return pg.evaluate("document.querySelector('.screen.active')?.id")
-def on(pg, id, t=15000): pg.wait_for_function(f"document.querySelector('.screen.active').id === '{id}'", timeout=t)
+def on(pg, id, t=15000):
+    pg.wait_for_function(f"document.querySelector('.screen.active').id === '{id}'", timeout=t)
+    pg.wait_for_function('performance.now() >= _tapsFrom')  # a new screen ignores taps for a moment
 
 
 def start(pg, layout):
@@ -256,7 +258,7 @@ with sync_playwright() as p:
         pg.evaluate("{ const real = loadImg; window.loadImg = src => new Promise(r => setTimeout(r, 700)).then(() => real(src)); 0 }")
         pg.click('#shutter'); on(pg, 'preview', 45000); pg.wait_for_function('!!compositeDataUrl', timeout=20000)
         go_save(pg); pg.wait_for_timeout(300)
-        pg.click('#gif-screen .home-btn')
+        pg.click('#gif-screen .home-btn'); pg.click('#ask-yes')
         wait(pg, lambda: 'sendDocument' in methods(pg), 20)
         im = next((jpeg_in(d) for m, d in pg.sent if m == 'sendDocument'), None)
         blank = None
@@ -316,7 +318,7 @@ with sync_playwright() as p:
     @scenario('CAM6 tapping another layout while the camera starts: session stays intact')
     def _():
         pg = page_for(); fast(pg)
-        pg.evaluate("{ const g = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices); navigator.mediaDevices.getUserMedia = c => new Promise(r => setTimeout(r, 1500)).then(() => g(c)); 0 }")
+        pg.evaluate("{ const g = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices); navigator.mediaDevices.getUserMedia = c => new Promise(r => setTimeout(r, 6000)).then(() => g(c)); 0 }")
         pg.evaluate("document.querySelector('.layout-card[data-layout=double]').click()")
         pg.click('.start-btn'); pg.wait_for_timeout(300)
         pg.evaluate("document.querySelector('.layout-card[data-layout=video]').click()")
@@ -340,11 +342,11 @@ with sync_playwright() as p:
     @scenario('REC1 video recorder refuses to start: message shown, next try records')
     def _():
         pg = page_for("localStorage.setItem('hb_vid_dur', '5');")
-        start(pg, 'video')
+        fast(pg); start(pg, 'video')
         pg.evaluate("{ const R = MediaRecorder; let n = 0; window.MediaRecorder = class extends R { constructor(...a) { if (++n === 1) throw new DOMException('not supported', 'NotSupportedError'); super(...a); } }; 0 }")
-        pg.click('#rec-btn'); pg.wait_for_timeout(800)
+        pg.click('#rec-btn'); pg.wait_for_timeout(2500)  # 1 second countdown first
         st = pg.evaluate("({ told: document.getElementById('toast').classList.contains('show'), loop: !!_recAnimId })")
-        pg.click('#rec-btn'); pg.wait_for_timeout(500)
+        pg.click('#rec-btn'); pg.wait_for_timeout(2500)
         rec = pg.evaluate("_mediaRecorder && _mediaRecorder.state")
         check('REC1 video recorder refuses to start: message shown, next try records', st['told'] and not st['loop'] and rec == 'recording', json.dumps({**st, 'second try': rec}))
 
@@ -400,7 +402,7 @@ with sync_playwright() as p:
             pg.click('#shutter'); on(pg, 'preview', 45000); pg.wait_for_function('!!compositeDataUrl')
             go_save(pg); pg.wait_for_function('!!gifUrl && !gifWorking', timeout=30000)
             pg.click('#get-photos-btn'); pg.wait_for_function("document.querySelectorAll('#qr-box canvas').length === 2", timeout=20000)
-            pg.click('#thankyou .btn-warm'); on(pg, 'home')
+            on(pg, 'thankyou'); pg.click('#thankyou .btn-warm'); on(pg, 'home')
             if i in (4, 39): marks.append(mem())
         sent = wait(pg, lambda: len(pg.sent) >= 80, 60)
         kinds = {m: methods(pg).count(m) for m in set(methods(pg))}
@@ -413,10 +415,10 @@ with sync_playwright() as p:
     def _():
         pg = page_for(); fast(pg)
         start(pg, 'strip')
-        pg.evaluate("{ const real = loadImg; window.loadImg = src => new Promise(r => setTimeout(r, 400)).then(() => real(src)); 0 }")
+        pg.evaluate("{ const real = loadImg; window.loadImg = src => new Promise(r => setTimeout(r, 1500)).then(() => real(src)); 0 }")
         pg.click('#shutter'); on(pg, 'preview', 45000)
         pg.click('#preview .btn-warm[onclick="continueFlow()"]'); on(pg, 'gif-screen')
-        shown = wait(pg, lambda: pg.evaluate("document.getElementById('export-img').naturalWidth > 0"), 6)
+        shown = wait(pg, lambda: pg.evaluate("document.getElementById('export-img').naturalWidth > 0"), 15)
         tg = wait(pg, lambda: 'sendDocument' in methods(pg), 15)
         check('TG4 guest taps Continue before the photo is drawn: it is still saved and archived', shown and tg, f'photo shown={shown} archived={tg}')
 
@@ -473,7 +475,7 @@ with sync_playwright() as p:
     @scenario('REC2 camera lost while recording: guest keeps what was filmed')
     def _():
         pg = page_for("localStorage.setItem('hb_vid_dur', '20');")
-        start(pg, 'video'); pg.click('#rec-btn'); pg.wait_for_timeout(3000)
+        fast(pg); start(pg, 'video'); pg.click('#rec-btn'); pg.wait_for_function("_mediaRecorder && _mediaRecorder.state === 'recording'"); pg.wait_for_timeout(2500)
         pg.evaluate("{ const t = stream.getVideoTracks()[0]; t.stop(); t.dispatchEvent(new Event('ended')); 0 }")
         try: on(pg, 'video-preview', 8000); ok = pg.evaluate('_recordedBlob.size') > 10000
         except Exception: ok = False
@@ -486,7 +488,7 @@ with sync_playwright() as p:
         pg.evaluate("{ const real = loadImg; window.loadImg = src => new Promise(r => setTimeout(r, 250)).then(() => real(src)); 0 }")
         pg.click('#shutter'); on(pg, 'preview', 45000); pg.wait_for_function('!!compositeDataUrl')
         pg.evaluate('openEditor(); 0'); on(pg, 'editor-screen')
-        pg.evaluate("{ const c = document.getElementById('editor-canvas'); const x = c.getContext('2d'); window.drawEditor = () => { x.drawImage(_editorBgImg, 0, 0); x.fillStyle = '#ff00ff'; x.fillRect(0, 0, c.width / 4, c.height / 20); }; editorSave(); 0 }")
+        pg.evaluate("{ const c = document.getElementById('editor-canvas'); const x = c.getContext('2d'); window.drawEditor = () => { x.drawImage(_editorBgImg, 0, 0); x.fillStyle = '#ff00ff'; x.fillRect(0, 0, c.width / 4, c.height / 20); }; editorAddSticker('⭐'); editorSave(); 0 }")
         pg.wait_for_timeout(3000)
         r = pg.evaluate("(async () => { const i = await loadImg(compositeDataUrl); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const x = c.getContext('2d'); x.drawImage(i, 0, 0); return { size: i.width + 'x' + i.height, sticker: [...x.getImageData(5, 5, 1, 1).data].slice(0, 3).join() === '255,0,255' }; })()")
         check('EDIT1 stickers added right away: final photo is still print size, with the sticker', r == {'size': '600x1800', 'sticker': True}, json.dumps(r))

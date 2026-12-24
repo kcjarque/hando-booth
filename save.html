@@ -17,7 +17,7 @@
   .brand { color: var(--brand-text); font-weight: 800; letter-spacing: 0.02em; }
   h1 { font-size: 1.5rem; margin: 2px 0 16px; text-align: center; }
   .media { width: fit-content; max-width: min(100%, 480px); border-radius: 16px; overflow: hidden; background: #000; box-shadow: 0 6px 24px rgba(46, 30, 8, 0.12); }
-  .media video { display: block; width: auto; height: auto; max-width: 100%; max-height: 62dvh; }
+  .media video, .media img { display: block; width: auto; height: auto; max-width: 100%; max-height: 62dvh; }
   button {
     margin-top: 20px; width: 100%; max-width: 480px; min-height: 56px; border: 0; border-radius: 16px;
     background: var(--action); color: #fff; font: inherit; font-size: 1.1rem; font-weight: 700; cursor: pointer;
@@ -28,20 +28,21 @@
 </head>
 <body>
   <div class="brand">PNG Booth</div>
-  <h1 id="title">Your video</h1>
+  <h1 id="title">Your photo</h1>
   <div class="media" id="media"></div>
   <button id="save" disabled>Getting your file…</button>
   <p class="hint" id="hint"></p>
 <script>
-  // Guest page for a booth GIF or video (the QR code opens it). An iPhone
-  // plays a bare video link but gives no way to save it; the button here
-  // opens the share sheet, where "Save Video" puts it in Photos. Other
-  // phones get a normal download.
+  // Guest page for a booth photo, GIF or video (the QR code opens it). An iPhone
+  // shows a bare link but gives no clear way to save it; the button here opens
+  // the share sheet, where "Save Image" or "Save Video" puts it in Photos.
+  // Other phones get a normal download.
   const BASE = 'https://wdzsjgwhhohxlrzxojgq.supabase.co/storage/v1/object/public/booth/';
   const params = new URLSearchParams(location.search);
   const path = params.get('f') || '';
-  const kind = params.get('t') === 'gif' ? 'gif' : 'video';
-  const match = /^\d{4}-\d{2}-\d{2}\/[0-9a-f-]{36}\.(mp4|webm)$/.exec(path);
+  const match = /^\d{4}-\d{2}-\d{2}\/[0-9a-f-]{36}\.(mp4|webm|jpg|png)$/.exec(path);
+  const photo = !!match && /jpg|png/.test(match[1]);
+  const kind = photo ? 'photo' : params.get('t') === 'gif' ? 'GIF' : 'video';
   const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const btn = document.getElementById('save'), hint = document.getElementById('hint');
 
@@ -49,31 +50,44 @@
     document.getElementById('title').textContent = text;
     document.getElementById('media').remove();
     btn.remove();
+    hint.textContent = '';
   }
 
   if (!match) {
     fail('This link doesn’t work. Please scan the QR code again.');
   } else {
     const url = BASE + path;
-    const name = `PNG-Booth-${kind === 'gif' ? 'GIF' : 'Video'}-${path.slice(0, 10)}.${match[1]}`;
+    const name = `PNG-Booth-${kind[0].toUpperCase() + kind.slice(1)}-${path.slice(0, 10)}.${match[1]}`;
     const download = url + '?download=' + encodeURIComponent(name);
-    document.getElementById('title').textContent = kind === 'gif' ? 'Your GIF' : 'Your video';
+    document.getElementById('title').textContent = 'Your ' + kind;
 
-    const video = document.createElement('video');
-    Object.assign(video, { src: url, autoplay: true, muted: true, loop: true, playsInline: true, controls: kind === 'video' });
-    // A weak signal also stops playback; only say it's gone when it really is
-    video.onerror = () => fetch(url, { method: 'HEAD' })
-      .then(r => { if (r.status >= 400 && r.status < 500) fail('This file isn’t available anymore.'); }, () => {});
-    document.getElementById('media').appendChild(video);
+    const view = document.createElement(photo ? 'img' : 'video');
+    if (photo) view.alt = 'Your photo from the booth';
+    else Object.assign(view, { autoplay: true, muted: true, loop: true, playsInline: true, controls: kind === 'video' });
+    // Gone for good, or only a bad moment? Say which, and never leave an empty box
+    view.onerror = () => fetch(url, { method: 'HEAD' }).then(r => r.status, () => 0).then(status => {
+      if (status === 400 || status === 404) { fail(`This ${kind} isn’t available anymore.`); return; }
+      document.getElementById('media').style.display = 'none';
+      if (status === 200) return; // the file is there, this phone just can't show it: the button still saves it
+      document.getElementById('title').textContent = `Your ${kind} can’t load right now`;
+      hint.textContent = 'Your file is safe. Check your signal, then try again in a minute.';
+      btn.disabled = false;
+      btn.textContent = 'Try again';
+      btn.onclick = () => location.reload();
+      stuck = true;
+    });
+    let stuck = false;
+    view.src = url;
+    document.getElementById('media').appendChild(view);
 
     // Shows the best button for what we have so far
     let file = null;
     function ready() {
-      if (!btn.isConnected) return; // the file is gone
+      if (!btn.isConnected || stuck) return; // the file is gone, or can't load
       const share = isIOS && file && navigator.canShare && navigator.canShare({ files: [file] });
       btn.disabled = false;
       btn.textContent = share ? 'Save to Photos' : 'Download';
-      hint.textContent = share ? 'Then tap “Save Video”.' : 'It saves to your phone’s downloads.';
+      hint.textContent = share ? `Then tap “Save ${photo ? 'Image' : 'Video'}”.` : 'It saves to your phone’s downloads.';
       btn.onclick = () => {
         if (!share) { location.href = download; return; }
         navigator.share({ files: [file] }).catch(e => { if (e.name !== 'AbortError') location.href = download; });
@@ -85,7 +99,7 @@
       const wait = setTimeout(ready, 20000); // slow signal: offer the plain download meanwhile
       fetch(url)
         .then(r => { if (!r.ok) throw new Error(r.status); return r.blob(); })
-        .then(blob => { file = new File([blob], name, { type: match[1] === 'webm' ? 'video/webm' : 'video/mp4' }); })
+        .then(blob => { file = new File([blob], name, { type: { jpg: 'image/jpeg', png: 'image/png', webm: 'video/webm', mp4: 'video/mp4' }[match[1]] }); })
         .catch(() => {})
         .finally(() => { clearTimeout(wait); ready(); });
     }

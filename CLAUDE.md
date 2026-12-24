@@ -16,10 +16,9 @@
 **Root cause:** `.logo-booth` was `color: var(--cream)` — same as the background (`#fdf6ee`).
 **Fix applied:** Changed to `color: var(--muted)` (`#9a7d55`) which is visible on the cream background.
 
-### 3. Frame overlays hidden (intentional)
-The overlay section in the preview screen is currently `display:none` pending a fix.
-The overlay code (`STOCK_OVERLAYS`, `renderOverlayGallery`, etc.) is still in the JS — just hidden in the UI.
-**Do NOT delete overlay code.** Re-enable by removing `style="display:none"` from the overlay `.prev-section` in `#preview`.
+### 3. Frame overlays (shown again since v6.2)
+The Frame row on Looking good shows the stock frames and the ones added in Admin → Look, and hides when there is nothing to choose.
+**Do NOT delete overlay code** (`STOCK_OVERLAYS`, `renderOverlayGallery`, etc.). Polaroid is offered only on Solo: its wide bottom edge covered the last photo on every other layout.
 
 ### 4. GIF worker CORS error
 **Root cause:** `new Worker(cdnUrl)` is blocked by browser cross-origin policy.
@@ -99,7 +98,7 @@ If a filter is changed before a previous render completes, both renders run conc
 - **Drive base64**: FileReader + slice after `base64,` (recorder MIME types contain commas; spreading bytes into fromCharCode overflows the stack).
 - **Home layout**: no `justify-content:center` on the scrolling #home (top overflow is unreachable); 4 columns when 7 layouts are on; landscape caps card height.
 - **Brand**: `BRAND` / `FILE_PREFIX` constants — guest-facing name is PNG Booth.
-- **Regression suite**: `python3 tests/regression.py` (serve on :3003 first). Run it before every push, with the two suites in note 35.
+- **Regression suite**: `python3 tests/regression.py` (serve on :3003 first). Run it before every push, with the two suites in note 35. `python3 tests/regression.py <url> 1/4` runs one of four parts, to run them side by side.
 
 ### 31. v6.2 feedback round (2026-10-25)
 - **Stories / Messenger need a regular MP4.** MediaRecorder writes fragmented MP4 and a .gif imports as a still. `_socialMp4()` remuxes recordings (mediabunny 1.61.3 from jsDelivr, no re-encode); `_gifVideoBlob()` encodes the GIF frames to H.264 MP4 (WebCodecs) and that is the GIF guest link. Both fall back to the original file if mediabunny can't load.
@@ -120,7 +119,7 @@ If a filter is changed before a previous render completes, both renders run conc
 ### 34. v6.5 feedback round (2026-12-18)
 - **Telegram outbox** (`_tgArchive` → IndexedDB `pngbooth`/`tg-outbox` → `_tgPump` → `_tgSend`). Files used to be lost when a guest tapped Start over (the uploads read `compositeDataUrl` / `photos` / `_gifKey` after awaits, and reset cleared them) or when Telegram was unreachable for more than ~3 s (3 quick tries, then nothing). Now every archive copy is saved on the iPad first and sent one at a time until Telegram says ok: honours 429 `retry_after`, backs off to 60 s, retries on `online` / page visible / reload. Drops a file only on 413 or a repeated non-config 400. Admin → Telegram shows how many are waiting. Captions are fixed when the shot is taken.
 - **Snapshots, not globals, after an await**: `_gifJob()` (photos, filter, speed, cell size, layout, session) is taken when a GIF starts and passed to `_gifVideoBlob(job)`, `_sbGifLink(job)`, `_uploadGifToTelegram(blob, job)`; `_hdComposite()` captures the HD render promise + current composite for the photo uploads. Keep it that way for anything that runs after Start over.
-- **iPhone save page** `save.html?t=gif|video&f=YYYY-MM-DD/<uuid>.mp4`: GIF and video QR codes open it (`_guestQrUrl`). iOS gets Save to Photos (Web Share with the prefetched file → Save Video); other phones get a Supabase `?download=` attachment. Only paths in the `booth` bucket are accepted. The photo QR still points straight at the JPEG (long-press saves it on iPhone).
+- **iPhone save page** `save.html?t=gif|video&f=YYYY-MM-DD/<uuid>.mp4`: GIF and video QR codes open it (`_guestQrUrl`). iOS gets Save to Photos (Web Share with the prefetched file → Save Video); other phones get a Supabase `?download=` attachment. Only paths in the `booth` bucket are accepted. Since v6.8 the photo QR opens it too (`t=photo`).
 - **Event download**: Admin → Sharing → Event. The name goes on every Telegram caption and file name. Each guest file this iPad uploads to Supabase is listed in `hb_event` (localStorage, per iPad). "Send event download to Telegram" sends `<event>-download.html`; opened on a computer, Download all fetches every file (CORS `*`) and saves one ZIP (JSZip 3.10.1 from cdnjs). No listing permission was added to the bucket.
 
 ### 35. v6.6 robustness pass (2026-12-24) — no feature changes, see PRODUCTION_REVIEW.md
@@ -138,6 +137,22 @@ If a filter is changed before a previous render completes, both renders run conc
 
 ### 36. v6.7 — home screen never scrolls on an iPad (2026-12-24)
 - With one layout on, its card was a full-width square (about 770 px) and pushed the logo and Start off the screen; four layouts did the same. One card is now half the width (`.cols-1`), and on iPads (`min-width: 740px` and `min-height: 600px`) `.home-grid-wrap` is the only part of #home that shrinks: cards lose height, then the strip icons inside them. Do not put a fixed `min-height` on the cards again; it brings the scrolling back.
+
+### 37. v6.8 — three-sided review: guest, developer, tester (2026-12-25), see PRODUCTION_REVIEW.md
+- **Nothing discards a guest's photos without asking.** `askFirst()` is the booth's own question box; the filled button is always the safe answer. The house icon (`leaveSession`), Retake all and a new event use it. `showScreen()` sets `_tapsFrom`: taps are ignored for 0.45 s on a new screen, 0.45 s after a question is answered and 1.5 s on the two QR screens, because the second tap of a double tap landed on Start over. Tests have to wait for it. Start over on the QR screens (`nextGuest`) asks only while a code is missing.
+- **Idle**: 2 minutes without a touch asks "Still there?", 30 s later the booth goes home. Photos nobody continued with are archived first, also from the sticker screen, a retake, or behind a question left open. This is not the old auto-advance (note 9).
+- **Retake all clears the photos only after the camera has opened** (`_startBoothInner`). `_startingRetake` lets one retake start at a time, and taps on Looking good are ignored until the camera is open.
+- **iPad screens never scroll**: `#preview` and `#editor-screen` are grids where only the photo shrinks; sideways, the choices (and the QR codes) sit beside it, and the shutter is at the right edge. The countdown is at the top, off the faces.
+- **Stickers are objects, not pixels.** `_stickers` lives for the guest's session and is drawn on every render through `_compositeJob()`; the editor opens on a sticker-free photo. Filters, Mirror (`_mirrorSticker`), retakes and the editor's Back arrow keep them; only × or Undo takes one off. New ones start in the photos' upper corners (`_editorAdd`), away from faces.
+- **Video**: 3-2-1 before recording (`_recCounting`); the crop is worked out per frame and `_fitVideoView()` runs on resize, so the iPad can be turned. `_renderVideoQR()` checks the blob after its await: a slow upload used to draw guest 1's QR on guest 2's screen. `showScreen()` pauses the playback. `#vid-panel` takes the video's shape from `--ar`. `_socialMp4()` returns null for a recording with sound but no picture (seen on an overloaded computer), and the guest is asked to record again instead of getting a code.
+- **Guest files go in the outbox first**, held (`_outboxHeld`) while the direct upload runs, so a refresh mid-upload loses nothing. A file is dropped only when storage says it can never take it. Storage and Telegram failures are counted apart (`failed.guest` / `failed.tg`): with one down, the other keeps going.
+- **Events never mix**: every guest file carries `event` (the event's start time) and `_eventAdd()` skips files of another event. Typing a new name over an event that has files asks which it is, also when the old name was cleared first or files are still uploading. The old name stays saved until the question is answered. Upload folders use the iPad's own date.
+- **Telegram status is honest**: `_tgIssue` (wrong token or chat), `_tgLost` (over 50 MB), "not set up". With only the token or only the chat ID filled in, copies wait in the outbox (`_tgWanted`). `_sbIssue` does the same for guest storage refusing files (4xx). Test Connection gives up after 15 s.
+- **Custom sound** is decoded before it is saved, plays 10 s at most (`CUSTOM_SOUND_MAX_MS`), and the screen says "Smile!" meanwhile. `_cancelSession()` ends a running countdown at once (`_endCountdown`); waiting it out blocked the next guest.
+- **Print sizes belong to the layout whose tab is open**, 1 to 12 inches. Margins stop where a photo would get smaller than 100 px (`updateLayoutSize`); past that the page grew bigger than the paper. The last layout can't be switched off.
+- **Button color**: `--fill` is the exact color picked and `--on-fill` its readable text; `--orange` is the darker shade for lines and text.
+- **`.corner-logo`** shows the client's logo on every guest screen of the booth (not on the guest's phone page).
+- **Old claim links** (`?photo=`, `?video=`, `?gif=`) open only files from this Supabase project.
 
 ---
 
@@ -164,5 +179,5 @@ If a filter is changed before a previous render completes, both renders run conc
 2. ~~Print button~~ Removed in v6.2 at the client's request
 3. Individual photo retake (tap photo in strip to re-capture that slot)
 4. ~~Admin mode~~ ✅ Implemented
-5. Fix and re-enable frame overlays
+5. ~~Fix and re-enable frame overlays~~ ✅ Done
 6. **Upload recorded videos to Supabase photo gallery** — currently only photos/GIFs are uploaded; videos should also be saved to the server for QR sharing

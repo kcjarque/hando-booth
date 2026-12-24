@@ -1,3 +1,73 @@
+# Three-sided review: v6.8
+Date: 2026-12-25 · Baseline: v6.7 (commit 313e57b, live) → v6.8 (branch `team-v68`) · **Not deployed**
+
+Three people looked at the booth: a **user** (a lola with a child, a hurried group, guests on their phones, the booth owner), a **tester** for each half of the app, and the **developer** who fixed what they proved. Then the user and both testers checked the fixed version again and scored it.
+
+## Verdict
+**Ready to deploy, after one check on the client's own iPad.** The average went from 5.9 to 8.6 out of 10. No screen is below 8 now. No known bug loses a photo, mixes two guests or mixes two events.
+
+The one thing to try on a real iPad first is video: record one sideways and one upright, and look at the result. On the overloaded test computer, 2 of 3 recordings came out black, and the one file checked had sound only. Whether an iPad can do the same is not known. The booth now notices a video without a picture and asks the guest to record again.
+
+## Scorecard (the user's own scores, same strictness both times)
+| Screen | v6.7 | v6.8 | What was wrong |
+|---|:-:|:-:|---|
+| Home | 8 | **8** | Switching off the last layout left Admin and Home disagreeing. "BOOTH" vanished on a dark background |
+| Camera | 7 | **9** | The countdown sat on the faces. A double tap on Retake gave a black camera |
+| Looking good | 4 | **9** | In portrait the filters were below the fold. The house icon threw the photos away without asking. A frame covered faces |
+| Save and QR | 5 | **9** | A second quick tap on "Get my photos" threw the session away. The last guest's photo and codes stayed up all night |
+| Stickers | 4 | **9** | Off screen in landscape, piled on one spot, lost on every filter change |
+| Video | 7 | **8** | Recorded the moment it was tapped. The picture broke when the iPad was turned |
+| Guest's phone page | 7 | **9** | The photo opened as a bare picture with no button |
+| Admin | 5 | **8** | Said "Everything has been sent" with Telegram switched off. Two clients' events could mix |
+
+## Worst problems found and fixed
+| | Problem | Found by |
+|---|---|---|
+| Critical | With a slow upload, the next guest could be shown the last guest's video QR code | A1 |
+| High | The last guest's video kept playing, with sound, after Start over | A2 |
+| High | Two quick taps on "Get my photos", or one on the house icon, threw the photos away | U1, U2 |
+| High | Typing the next client's event name over the old one mixed both clients' photos | U7, B8 |
+| High | With no Telegram token, Admin still said everything had been sent | U6, B9 |
+| High | One layout switched on: after a refresh, photos printed at the wrong size. "Reset" turned every layout into 4 x 6 | B1, B2 |
+| High | Refreshing while a photo was uploading lost the guest's copy | B10 |
+| High | Stickers: off screen in landscape, resize deleted them, a new filter wiped them | A4, A5, A6, U5, U9, U10 |
+| High | A double tap on a photo to retake it gave a black camera | A3 |
+| Medium | A long custom sound froze the booth before every photo | B18 |
+| High | With guest storage down, its waiting files held up every Telegram copy, and a wrong bot token held up the guests' QR codes | round 2 |
+| High | A video with sound but no picture still got a QR code | round 3 |
+| Medium | After leaving during a long countdown sound, Record did nothing for the next guest | round 2 |
+| Medium | A guest who walked off in the sticker screen or a retake left no copy behind | round 2 |
+| Medium | Old claim links could run someone else's code on the booth's address | B24 |
+
+First round: 73 findings (user 24, testers 22 and 27, some of them the same bug seen twice). All were fixed except the ones listed under "Left as it is" and "Client's call". Second round, on the fixed version: the testers confirmed those fixes and found about 25 more, mostly small. The two serious ones are in the table above. All are fixed and tested, except the leftovers below. A short third look by the user gave the scores above and found the video problem.
+
+**Update rehearsed:** v6.7 with its offline copy → v6.8 published → one refresh gives v6.8 with all settings kept → internet off → the booth opens and takes photos.
+
+## Test results
+| Suite | Result |
+|---|:-:|
+| `tests/regression.py` (features) | 137 / 137 |
+| `tests/robustness.py` (failures, 40 guests in a row) | 30 / 30 |
+| `tests/webkit/run.sh` (Safari's engine) | 17 / 17 |
+
+## Left as it is, on purpose
+- The GIF on the booth's own screen holds its last photo a little longer (A21). The file guests get is even.
+- The booth open in two tabs on one iPad can send a waiting file twice. A lock would fix it, but an iPad can freeze a background tab that holds the lock, and then nothing would be sent.
+- The × on a sticker in Admin acts without asking.
+- Three frames (Classic, Neon, Party) look alike as small pictures.
+- Video is recorded at the size the camera gives by default (A22). Asking for a sharper one could slow an older iPad, so it needs a test on the client's iPad first.
+
+## Client's call
+- "2 copies" and "4 copies" on the home cards: the booth does not print, so guests may ask where the copies are.
+- "Add a photo from this iPad" is on by default and opens the iPad's own photo library to guests. It can be switched off in Admin → Booth → Features.
+
+## Not verified
+- A real iPad: turning it while recording, a full event evening, and the new question boxes under a real finger.
+- Real Telegram and Supabase traffic. Both are faked in every test, so nothing reached the client's chat.
+- iPads set to a language other than English (S4: the front camera may not be mirrored), and guests who open the code inside Facebook or Messenger's own browser (S1).
+
+---
+
 # Robustness audit — v6.6
 Date: 2026-12-24 · Baseline: v6.5 (commit e25f619, live) → v6.6 (branch `robust-v66`) · No feature changes
 

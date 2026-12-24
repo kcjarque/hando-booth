@@ -35,12 +35,12 @@ const mocks = `
     say('both QR codes', await until("document.querySelectorAll('#qr-photo canvas, #qr-gif canvas').length === 2", 30));
     say('photo + HD GIF reach Telegram', await until('__sent.length === 2', 30), ev("__sent.map(s => s[0] + ' ' + s[1].type + ' ' + Math.round(s[1].size / 1024) + ' KB').join(', ')"));
     for (const [m, b] of ev('__sent')) await post('/__file/' + m + (b.type.includes('jpeg') ? '.jpg' : b.type.includes('mp4') ? '.mp4' : '.gif'), b);
-    ev('startOver(); 0');
+    ev('startOver(); 0'); await sleep(600);
   });
   await step('outage', async () => {
     ev("__online = false; __sent.length = 0; __up.length = 0; document.querySelector('.layout-card[data-layout=single]').click(); startBooth(); 0");
     await until("document.querySelector('.screen.active').id === 'camera'", 10); await sleep(600); ev('startCapture(); 0');
-    await until("document.querySelector('.screen.active').id === 'preview'", 15); ev('continueFlow(); 0'); await sleep(7000); ev('goHome(); 0');
+    await until("document.querySelector('.screen.active').id === 'preview'", 15); ev('continueFlow(); 0'); await sleep(7000); ev('goHome(); 0'); await sleep(600);
     const waiting = (await ev('_outboxIds()')).length;
     await load('/'); await sleep(1500); ev(mocks); // refreshed with files waiting
     say('files wait through an outage and a refresh, then go out', waiting === 2 && await until("__sent.length === 1 && __up.length === 1", 25), 'waiting ' + waiting + ', sent ' + ev("__sent.length + __up.length") + ', bytes ' + ev("[...__sent, ...__up].map(x => x[1].size).join('/')"));
@@ -56,13 +56,13 @@ const mocks = `
     const ok = await until("document.querySelector('.screen.active').id === 'video-preview'", 25);
     say('video recorded and previewed', ok, ok ? ev("_recordedBlob.type + ' ' + Math.round(_recordedBlob.size / 1024) + ' KB'") : ev("document.querySelector('.screen.active').id + ' ' + document.getElementById('toast').textContent"));
     if (ok) { const len = await ev("new Promise(r => { const v = document.createElement('video'); v.onloadedmetadata = () => r(v.duration); v.src = _recordedBlobUrl; })"); say('recording keeps its ending', len > 4.6 && len < 5.4, 'set to 5 s, file is ' + len.toFixed(2) + ' s'); await post('/__file/video.mp4', ev('_recordedBlob')); say('video QR', await until("!!document.querySelector('#video-qr canvas')", 15)); }
-    ev('goHome(); 0');
+    ev('goHome(); 0'); await sleep(600);
   });
   await step('camera lost', async () => {
     ev("document.querySelector('.layout-card[data-layout=double]').click(); startBooth(); 0"); await until("document.querySelector('.screen.active').id === 'camera'", 10); await sleep(500);
     ev('stream.getVideoTracks()[0].stop(); startCapture(); 0');
     say('camera lost before the shot: comes back', await until("document.querySelector('.screen.active').id === 'preview' && photos.length === 2 && photos[0] !== photos[1]", 25));
-    ev('goHome(); 0');
+    ev('goHome(); 0'); await sleep(600);
   });
   await step('offline copy', async () => {
     if (!navigator.serviceWorker) return say('offline copy', true, 'skipped: this window has no service workers (Safari does)');

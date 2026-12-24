@@ -110,9 +110,9 @@
     }
     .btn-ghost:active { background: var(--surface2); transform: scale(0.97); }
     .btn-warm {
-      background: var(--orange);
-      border: 2px solid var(--orange);
-      color: #fff;
+      background: var(--fill, var(--orange));
+      border: 2px solid var(--fill, var(--orange));
+      color: var(--on-fill, #fff);
       box-shadow: 0 4px 16px rgba(162,106,23,0.28);
     }
     .btn-warm:active { transform: scale(0.97); box-shadow: 0 2px 8px rgba(162,106,23,0.22); }
@@ -133,6 +133,9 @@
       display: none; cursor: pointer;
     }
     #toast.show { display: block; animation: toastIn 0.2s ease-out both; }
+    /* On Looking good the buttons are at the bottom: a long camera message covered Continue */
+    body:has(#preview.active) #toast { bottom: auto; top: max(24px, env(safe-area-inset-top)); }
+    body:has(#admin-modal[style*="flex"]) #toast { top: auto; bottom: 150px; } /* above Admin's Close button */
     @keyframes toastIn { from { transform: translate(-50%, 12px); } to { transform: translate(-50%, 0); } }
 
     /* ── HOME ──────────────────────────────────────── */
@@ -183,6 +186,14 @@
                  calc(min(200px * var(--logo-s, 1), 22vh * var(--logo-s, 1), 30vh) * var(--logo-ar, 1)));
       height: auto;
     }
+    .corner-logo { width: 52px; display: flex; justify-content: flex-end; }
+    .corner-logo img { display: block; max-width: min(180px, 22vw); max-height: 56px; }
+    .hlogo-now img { display: block; max-width: 220px; max-height: 90px; margin: 0 auto 12px; }
+    .editor-corner { width: 52px; display: flex; justify-content: flex-end; align-items: center; gap: 12px; }
+    .editor-corner .corner-logo { width: auto; }
+    .editor-corner .corner-logo img { max-width: min(110px, 13vw); }
+    @media (orientation: portrait) { #editor-screen .screen-head p { max-width: 15em; margin-inline: auto; text-wrap: balance; } }
+    #home.on-dark .logo-booth, #home.on-dark .home-foot span { color: #fff !important; }
     .logo-hando {
       display: block;
       font-family: var(--font-brand);
@@ -272,10 +283,10 @@
       max-width: 380px;
       padding: 22px;
       display: flex; align-items: center; justify-content: center; gap: 0.5em;
-      background: var(--orange);
+      background: var(--fill, var(--orange));
       border: none;
       border-radius: 16px;
-      color: #fff;
+      color: var(--on-fill, #fff);
       font-size: 1.1rem;
       font-weight: 700;
       font-family: var(--font-brand);
@@ -387,8 +398,10 @@
       display: none;
       flex-direction: column;
       align-items: center;
-      justify-content: center;
-      gap: 14px;
+      /* At the top, near the camera lens: in the middle it covered the faces */
+      justify-content: flex-start;
+      padding-top: calc(max(20px, env(safe-area-inset-top)) + 58px);
+      gap: 10px;
       z-index: 15;
       background: transparent;
       /* Display only — taps fall through so X can cancel a running session */
@@ -399,7 +412,8 @@
     /* Number sits on its own dark disc so it reads over any background —
        a white wall, a bright shirt or a dark venue. */
     #cd-num {
-      font-size: clamp(8rem, 28vw, 12rem);
+      order: 1; /* under the "Photo 2 of 3" label */
+      font-size: clamp(6rem, 18vmin, 11rem);
       font-weight: 700;
       font-family: var(--font-brand);
       line-height: 1;
@@ -1145,6 +1159,8 @@
     .ls-tab.active { background: var(--orange); color: #fff; }
 
     /* ── ADMIN: cards, titles, tabs, 44px targets ─────── */
+    #admin-panel .admin-card p, #admin-panel .admin-card label { font-size: 0.88rem !important; }
+    #admin-panel .admin-card * + .admin-card-title { margin-top: 18px; }
     .admin-card { background: var(--surface2); border-radius: 14px; padding: 16px 18px; margin-bottom: 18px; }
     .admin-card--row { display: flex; align-items: center; gap: 14px; }
     .admin-card-title { font-size: 1rem; font-weight: 700; color: var(--text); margin-bottom: 10px; }
@@ -1292,7 +1308,6 @@
       #cam-select, #mirror-toggle { font-size: 0.95rem !important; padding: 12px 16px !important; }
       #admin-gear-btn { width: 56px !important; height: 56px !important; }
       #admin-gear-btn svg { width: 24px; height: 24px; }
-      #cd-num { font-size: clamp(12rem, 26vw, 20rem); }
       #editor-screen .editor-canvas-wrap { max-height: 65vh; max-width: 820px; }
       #editor-screen .editor-canvas-wrap canvas { max-height: 65vh; max-width: 100%; }
       .sticker-btn { width: 60px; height: 60px; font-size: 2rem; }
@@ -1339,26 +1354,6 @@
       .layout-label { font-size: 1.3rem; }
       .start-btn   { padding: clamp(18px, 3vh, 30px); font-size: 1.6rem; }
     }
-    /* iPad landscape: photo on the left, choices + actions on the right,
-       instead of a phone column stretched across the screen. */
-    @media (min-width: 1000px) and (orientation: landscape) {
-      #preview.active {
-        display: grid;
-        grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-        column-gap: 40px; row-gap: 18px;
-        align-content: start; align-items: start;
-      }
-      #preview > * { grid-column: 2; width: 100%; max-width: none !important; }
-      #preview > .screen-top { grid-column: 1 / -1; }
-      #preview > .img-panel {
-        grid-column: 1; grid-row: 2 / span 12;
-        position: sticky; top: 0;
-        max-height: calc(100dvh - 200px);
-      }
-      #preview > .img-panel .panel-img { max-height: calc(100dvh - 200px); }
-      #preview .sticky-actions::before { width: 100%; left: 0; transform: none; }
-    }
-
     /* iPad landscape save screen: photo + GIF on the left, speed + buttons on the right */
     @media (min-width: 1000px) and (orientation: landscape) {
       #gif-screen.active {
@@ -1392,11 +1387,28 @@
        left so the full QR codes are always on screen without scrolling. */
     #thankyou .img-panel, #thankyou .img-panel .panel-img,
     #video-preview .img-panel, #video-preview .img-panel .panel-img {
-      max-height: max(160px, calc(100dvh - 700px));
+      max-height: max(160px, calc(100dvh - 750px));
     }
+    #vid-panel { aspect-ratio: var(--ar, 1.7778); width: min(100%, calc(max(160px, 100dvh - 700px) * var(--ar, 1.7778))); }
     #vid-panel video { width: 100%; height: 100%; object-fit: contain; }
+    /* No code there yet: nothing to scan */
+    div:has(> .btn-ghost, .spin-ring) + .qr-cap { visibility: hidden; }
     @media (orientation: landscape) {
       #thankyou.warm-screen, #video-preview.warm-screen { gap: 14px; }
+    }
+    /* Sideways: the photo or video on the left, its QR codes and buttons on the right */
+    @media (min-width: 1000px) and (min-height: 600px) and (orientation: landscape) {
+      #thankyou.active, #video-preview.active {
+        display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 36px;
+        grid-auto-rows: auto; align-content: center; align-items: center; justify-items: center;
+      }
+      #thankyou > *, #video-preview > * { grid-column: 2; }
+      #thankyou > .screen-top, #video-preview > .screen-top { grid-column: 1 / -1; }
+      #thankyou > .img-panel, #video-preview > .img-panel {
+        grid-column: 1; grid-row: 2 / span 5; width: 100%; max-width: none; height: calc(100dvh - 250px); max-height: none;
+      }
+      #thankyou .img-panel .panel-img, #video-preview .img-panel .panel-img { height: 100%; max-height: none; }
+      #video-preview > #vid-panel { width: min(100%, calc((100dvh - 250px) * var(--ar, 1.7778))); height: auto; }
     }
     /* 4-column grid (all 7 layouts on): compact icons, height from content */
     .layout-grid.cols-4 .layout-card { aspect-ratio: auto; }
@@ -1415,6 +1427,84 @@
       .icon-strip { min-height: 0; }
       .icon-strip .icon-cell { height: 26px !important; min-height: 6px !important; }
       .layout-grid.cols-4 .icon-strip .icon-cell { height: 16px !important; min-height: 6px !important; }
+    }
+
+    /* Nothing to press while the numbers count down, and it sat on someone's face */
+    #camera:has(#countdown.show) .cam-bottom { visibility: hidden; }
+    /* Sideways: at the right edge, like the iPad's own camera. In the middle it sat on a face. */
+    @media (orientation: landscape) {
+      .cam-bottom { position: absolute; right: max(24px, env(safe-area-inset-right)); top: 50%; transform: translateY(-50%); }
+    }
+
+    /* iPad: "Looking good" and "Add stickers" never scroll either. The photo is
+       the only part that shrinks, so filters, frames and stickers always show. */
+    @media (min-width: 740px) and (min-height: 600px) {
+      #preview.active, #editor-screen.active {
+        display: grid; overflow: hidden;
+        --ws-pad-b: max(20px, env(safe-area-inset-bottom));
+        padding-top: max(24px, env(safe-area-inset-top));
+        gap: clamp(10px, 1.5vh, 20px) 0;
+        align-content: stretch; align-items: stretch; justify-items: center;
+      }
+      #preview > .screen-top, #editor-screen > .screen-top { grid-column: 1 / -1; }
+      #preview .screen-head h2, #editor-screen .screen-head h2 { font-size: clamp(2rem, 4vh, 3.2rem); }
+      #preview .screen-head p, #editor-screen .screen-head p { font-size: 1.2rem; margin-top: 2px; }
+      #preview .section-label { margin-bottom: 6px; }
+      #preview .fpill { min-height: 52px; padding: 12px 26px; font-size: 1.1rem; }
+      #preview .ov-gallery { min-height: 0; padding: 2px 0 0 2px; }
+      #preview .ov-item, #preview .ov-item-thumb, #preview .ov-none-thumb { width: 84px; }
+      #preview .ov-item-thumb, #preview .ov-none-thumb { height: 72px; }
+      #preview .ov-item-label { margin-top: 3px; }
+      #preview .btn-warm, #preview .btn-ghost, #editor-screen .btn-warm, #editor-screen .btn-ghost { padding: 16px 20px; font-size: 1.2rem; min-height: 60px; }
+      #preview .sticky-actions, #editor-screen .sticky-actions { position: static; margin: 0; padding: 0; }
+      #preview .sticky-actions::before, #editor-screen .sticky-actions::before { display: none; }
+      #preview > .img-panel { height: 100%; min-height: 0; max-height: none; }
+      #preview > .img-panel .panel-img { height: 100%; max-height: none; }
+      .retake-thumb { aspect-ratio: auto; min-height: 0; }
+      #retake-hint { margin: 0 !important; }
+
+      #editor-screen .editor-canvas-wrap { height: 100%; min-height: 0; max-height: none; background: none; border-radius: 0; }
+      #editor-screen .editor-canvas-wrap canvas { max-height: 100%; }
+      #editor-screen .sticker-bar { padding: 0; align-content: flex-start; overflow-y: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+    }
+    /* Upright: photo on top with the retake photos beside it, choices underneath */
+    @media (min-width: 740px) and (min-height: 600px) and (orientation: portrait) {
+      #preview.active { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr); grid-auto-rows: auto; }
+      #preview > * { grid-column: 1 / -1; }
+      #preview > .img-panel { grid-column: 1; grid-row: 2 / span 2; }
+      #retake-strip { grid-column: 2; grid-row: 2; flex-direction: column; width: clamp(130px, 21vw, 220px); height: 100%; min-height: 0; margin-left: 16px; }
+      #retake-hint { grid-column: 2; grid-row: 3; width: auto !important; padding-left: 16px; }
+      .retake-strip .retake-thumb { flex: 1 1 0; max-height: 240px; }
+      #editor-screen.active { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); grid-auto-rows: auto; }
+      #editor-screen .sticker-bar { max-height: 136px; }
+    }
+    /* Sideways: photo on the left, choices on the right */
+    @media (min-width: 740px) and (min-height: 600px) and (orientation: landscape) {
+      #preview.active { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); column-gap: 32px; grid-template-rows: auto; grid-auto-rows: auto; align-content: start; align-items: start; }
+      #preview > * { grid-column: 2; width: 100%; max-width: none !important; }
+      #preview > .img-panel { position: relative; top: auto; grid-column: 1; grid-row: 2 / span 6; height: calc(100dvh - 170px); }
+      .retake-strip .retake-thumb { height: clamp(64px, 12vh, 130px); }
+      #preview .ov-item-thumb, #preview .ov-none-thumb { height: 64px; }
+      /* There is room for every filter here: rows instead of one long swipe */
+      #preview #filter-section .pill-row { flex-wrap: wrap; gap: 8px; max-height: calc(100dvh - 590px); overflow: hidden auto; }
+      #preview #filter-section .fpill { min-height: 44px; padding: 8px 16px; font-size: 1rem; }
+      #preview #filter-section .fpill { flex: 0 0 auto; }
+      #editor-screen.active { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; column-gap: 32px; }
+      #editor-screen .editor-canvas-wrap { grid-column: 1; grid-row: 2 / span 2; max-width: none; }
+      #editor-screen .sticker-bar { grid-column: 2; grid-row: 2; min-height: 0; }
+      #editor-screen > .sticky-actions { grid-column: 2; grid-row: 3; max-width: none !important; }
+    }
+    /* iPad mini, or an iPad with Safari's bars showing */
+    @media (min-width: 740px) and (min-height: 600px) and (max-height: 767px) and (orientation: landscape) {
+      #preview #filter-section .fpill { padding: 8px 11px; font-size: 0.95rem; }
+      #preview #filter-section .pill-row { gap: 6px; }
+      #preview .ov-item, #preview .ov-item-thumb, #preview .ov-none-thumb { width: clamp(64px, 6.4vw, 74px); }
+    }
+    @media (min-width: 740px) and (min-height: 600px) and (max-height: 720px) and (orientation: landscape) {
+      #preview .screen-head p { display: none; }
+      .retake-strip .retake-thumb { height: 56px; }
+      #preview .ov-item-thumb, #preview .ov-none-thumb { height: 52px; }
+      #preview #filter-section .pill-row { max-height: calc(100dvh - 540px); }
     }
   </style>
 </head>
@@ -1508,7 +1598,7 @@
   <button class="start-btn" onclick="startBooth()"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="6 3 20 12 6 21 6 3" fill="currentColor"/></svg>Start session</button>
 
   <div class="home-foot" style="display:flex;align-items:center;justify-content:center;gap:12px;margin-top:4px">
-    <span style="font-size:0.6rem;color:var(--muted);letter-spacing:0.1em">v6.7</span>
+    <span style="font-size:0.6rem;color:var(--muted);letter-spacing:0.1em">v6.8</span>
   </div>
 </div>
 
@@ -1548,7 +1638,7 @@
 <div id="preview" class="screen warm-screen">
 
   <div class="screen-top">
-    <button class="home-btn" onclick="goHome()" aria-label="Back to home">
+    <button class="home-btn" onclick="leaveSession()" aria-label="Back to home">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
     </button>
     <div class="screen-head">
@@ -1556,7 +1646,7 @@
       <h2>Looking good!</h2>
       <p>Pick a look, then continue</p>
     </div>
-    <div style="width:52px"></div>
+    <div class="corner-logo"></div>
   </div>
 
   <div class="img-panel">
@@ -1617,14 +1707,14 @@
 <div id="gif-screen" class="screen warm-screen">
 
   <div class="screen-top">
-    <button class="home-btn" onclick="goHome()" aria-label="Back to home">
+    <button class="home-btn" onclick="leaveSession()" aria-label="Back to home">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
     </button>
     <div class="screen-head">
       <h2>Save your moment</h2>
       <p id="gif-screen-sub">Your photo and GIF, ready for your QR code</p>
     </div>
-    <div style="width:52px"></div>
+    <div class="corner-logo"></div>
   </div>
 
   <!-- Photo and GIF side by side; GIF speed underneath -->
@@ -1665,14 +1755,14 @@
 <!-- ════════════ VIDEO PREVIEW ════════════ -->
 <div id="video-preview" class="screen warm-screen">
   <div class="screen-top">
-    <button class="home-btn" onclick="goHome()" aria-label="Back to home">
+    <button class="home-btn" onclick="leaveSession()" aria-label="Back to home">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
     </button>
     <div class="screen-head">
       <h2>Your Video</h2>
       <p>Preview your recording</p>
     </div>
-    <div style="width:52px"></div>
+    <div class="corner-logo"></div>
   </div>
   <div class="img-panel" id="vid-panel" style="background:#000;border-radius:14px;overflow:hidden">
     <video id="vid-playback" class="panel-img" style="object-fit:contain;background:#000" playsinline loop controls></video>
@@ -1681,11 +1771,11 @@
   <div id="video-qr-area" style="display:flex;flex-direction:column;align-items:center;gap:12px;width:100%;max-width:380px;padding-top:8px;flex-shrink:0">
     <div class="qr-tag">Your video</div>
     <div id="video-qr" style="width:220px;height:220px;display:flex;align-items:center;justify-content:center"><span class="spin-ring"></span></div>
-    <div style="font-size:1.1rem;font-weight:700;color:var(--text);text-align:center">Scan to download</div>
+    <div class="qr-cap" style="font-size:1.1rem;font-weight:700;color:var(--text);text-align:center">Scan to download</div>
   </div>
   <div class="action-row" style="max-width:380px;width:100%;flex-wrap:wrap;gap:8px;display:flex;justify-content:center">
     <button class="btn-ghost" onclick="retakeVideo()" style="flex:1;min-width:140px"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>Retake</button>
-    <button class="btn-warm" onclick="startOver()" style="flex:1;min-width:140px">Start over</button>
+    <button class="btn-warm" onclick="nextGuest()" style="flex:1;min-width:140px">Start over</button>
   </div>
 </div>
 
@@ -1699,9 +1789,12 @@
       <h2>Add stickers</h2>
       <p>Drag to move · pinch to resize · tap × to remove</p>
     </div>
-    <button id="editor-add-photo-btn" class="home-btn" onclick="editorAddPhoto()" aria-label="Add photo" title="Add photo from device">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
-    </button>
+    <div class="editor-corner">
+      <div class="corner-logo"></div>
+      <button id="editor-add-photo-btn" class="home-btn" onclick="editorAddPhoto()" aria-label="Add photo" title="Add photo from device">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+      </button>
+    </div>
   </div>
   <div class="editor-canvas-wrap">
     <canvas id="editor-canvas"></canvas>
@@ -1721,9 +1814,9 @@
     <div style="width:52px"></div>
     <div class="screen-head">
       <h2 id="ty-name">Enjoy your photo!</h2>
-      <p></p>
+      <p>Point your phone’s camera at the code</p>
     </div>
-    <div style="width:52px"></div>
+    <div class="corner-logo"></div>
   </div>
 
   <div class="img-panel">
@@ -1744,7 +1837,7 @@
 
   <div class="action-row" style="max-width:420px;width:100%">
     <button class="btn-ghost" onclick="showScreen('gif-screen')"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>Back</button>
-    <button class="btn-warm" onclick="startOver()">Start over</button>
+    <button class="btn-warm" onclick="nextGuest()">Start over</button>
   </div>
 
 </div>
@@ -1795,6 +1888,20 @@
 <div id="toast" role="status" aria-live="polite" onclick="this.classList.remove('show')"></div>
 
 
+<!-- ════════════ QUESTION (askFirst) ════════════ -->
+<div id="ask-modal" class="modal-backdrop" style="display:none;z-index:210" role="dialog" aria-modal="true" aria-labelledby="ask-title">
+  <div class="modal-sheet compact">
+    <div class="modal-body" style="text-align:center;padding:28px 24px 8px">
+      <h3 id="ask-title" style="font-family:var(--font-brand);font-size:1.6rem;color:var(--text);margin-bottom:8px"></h3>
+      <p id="ask-text" style="font-size:1.05rem;line-height:1.5;color:var(--muted)"></p>
+    </div>
+    <div class="modal-footer" style="display:flex;gap:10px">
+      <button id="ask-yes" class="btn-ghost" style="flex:1"></button>
+      <button id="ask-no" class="btn-warm" style="flex:1"></button>
+    </div>
+  </div>
+</div>
+
 <!-- ════════════ ADMIN MODAL ════════════ -->
 <div id="admin-modal" class="modal-backdrop" style="display:none" onclick="if(event.target===this)closeAdmin()">
   <div class="modal-sheet" onclick="event.stopPropagation()">
@@ -1822,7 +1929,10 @@
     <!-- Admin panel (shown after login) -->
     <div id="admin-panel" class="admin-section" style="display:none">
       <div class="modal-header">
-        <h3 style="font-family:var(--font-brand);font-size:1.5rem;color:var(--text)">Admin Panel</h3>
+        <div>
+          <h3 style="font-family:var(--font-brand);font-size:1.5rem;color:var(--text)">Admin Panel</h3>
+          <p id="admin-saved" role="status" style="font-size:0.8rem;color:var(--muted)">Changes save by themselves</p>
+        </div>
         <button onclick="closeAdmin()" class="modal-close" aria-label="Close"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
       </div>
       <div class="admin-tabs" role="tablist" aria-label="Admin sections">
@@ -1909,6 +2019,7 @@
               Choose Sound (MP3/WAV/M4A, max 2 MB)
               <input type="file" id="snd-file" accept="audio/mpeg,audio/wav,audio/mp3,audio/mp4,audio/m4a,audio/x-m4a,audio/aac,.m4a,.mp3,.wav,.aac" onchange="handleSoundUpload(this)">
             </label>
+            <button id="snd-remove" onclick="removeCustomSound()" class="delay-btn" style="margin-top:8px;width:100%">Remove this sound</button>
           </div>
           <button onclick="previewSound()" class="delay-btn" style="margin-top:8px;width:100%"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="6 3 20 12 6 21 6 3" fill="currentColor"/></svg> Preview sound</button>
         </div>
@@ -1917,9 +2028,9 @@
           <div class="admin-card-title">Available Layouts</div>
           <p style="font-size:0.72rem;color:var(--muted);margin-bottom:10px;line-height:1.4">Choose which photo types guests can pick from.</p>
           <div id="layout-toggles" style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px">
-            <label class="layout-toggle-row"><input type="checkbox" data-layout="single" class="toggle-switch" onchange="toggleLayout('single',this.checked)"><span>Single (1 photo)</span></label>
+            <label class="layout-toggle-row"><input type="checkbox" data-layout="single" class="toggle-switch" onchange="toggleLayout('single',this.checked)"><span>Solo (1 photo)</span></label>
             <label class="layout-toggle-row"><input type="checkbox" data-layout="double" class="toggle-switch" onchange="toggleLayout('double',this.checked)"><span>Double (2 photos)</span></label>
-            <label class="layout-toggle-row"><input type="checkbox" data-layout="strip" class="toggle-switch" onchange="toggleLayout('strip',this.checked)"><span>Strip (3 photos)</span></label>
+            <label class="layout-toggle-row"><input type="checkbox" data-layout="strip" class="toggle-switch" onchange="toggleLayout('strip',this.checked)"><span>Strip 3 (3 photos)</span></label>
             <label class="layout-toggle-row"><input type="checkbox" data-layout="mini" class="toggle-switch" onchange="toggleLayout('mini',this.checked)"><span>Mini (3 photos, 1.5×4")</span></label>
             <label class="layout-toggle-row"><input type="checkbox" data-layout="strip4" class="toggle-switch" onchange="toggleLayout('strip4',this.checked)"><span>Strip 4 (4 photos)</span></label>
             <label class="layout-toggle-row"><input type="checkbox" data-layout="quad" class="toggle-switch" onchange="toggleLayout('quad',this.checked)"><span>Quad (4 photos)</span></label>
@@ -1930,17 +2041,45 @@
         <div class="admin-card">
           <div class="admin-card-title">Features</div>
           <label class="toggle-row" style="display:flex;align-items:center;justify-content:space-between;padding:10px 0;cursor:pointer">
-            <span style="font-size:0.85rem;color:var(--text);font-weight:600">Show Edit Button</span>
+            <span style="font-size:0.85rem;color:var(--text);font-weight:600">Show “Add stickers”</span>
             <input type="checkbox" id="feat-edit-btn" onchange="toggleFeature('editBtn',this.checked)" class="toggle-switch">
           </label>
           <label class="toggle-row" style="display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-top:1px solid var(--border);cursor:pointer">
-            <span style="font-size:0.85rem;color:var(--text);font-weight:600">Allow "Add Photo" in Editor</span>
+            <span style="font-size:0.85rem;color:var(--text);font-weight:600">Let guests add a photo from this iPad (opens its photo library)</span>
             <input type="checkbox" id="feat-user-sticker" onchange="toggleFeature('userSticker',this.checked)" class="toggle-switch">
           </label>
           <label class="toggle-row" style="display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-top:1px solid var(--border);cursor:pointer">
-            <span style="font-size:0.85rem;color:var(--text);font-weight:600">Show Mirror Toggle</span>
+            <span style="font-size:0.85rem;color:var(--text);font-weight:600">Show “Mirror”</span>
             <input type="checkbox" id="feat-mirror-toggle" onchange="toggleFeature('mirrorToggle',this.checked)" class="toggle-switch">
           </label>
+        </div>
+        <!-- Home Screen Logo -->
+        <div class="admin-card">
+          <div class="admin-card-title">Your Logo</div>
+          <p style="font-size:0.72rem;color:var(--muted);margin-bottom:10px;line-height:1.4">On the home screen, and in the corner of every screen guests see.</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+            <button onclick="setHomeLogo('default')" id="hlogo-default" class="delay-btn active">Default</button>
+            <button onclick="setHomeLogo('custom')" id="hlogo-custom" class="delay-btn">Custom</button>
+          </div>
+          <div id="hlogo-picker" style="display:none">
+            <div class="hlogo-now"></div>
+            <label class="file-btn">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              Choose Logo Image (PNG)
+              <input type="file" id="hlogo-file" accept="image/*" onchange="handleHomeLogoUpload(this)">
+            </label>
+          </div>
+        </div>
+        <!-- Logo Size -->
+        <div class="admin-card">
+          <div class="admin-card-title">Logo Size</div>
+          <div style="display:flex;align-items:center;gap:10px">
+            <input type="range" id="logo-size-slider" min="50" max="300" step="5" value="100"
+              oninput="setLogoScale(this.value)"
+              style="flex:1;accent-color:var(--action-text)">
+            <span id="logo-size-label" style="font-size:0.78rem;font-weight:700;color:var(--text);min-width:38px;text-align:right">100%</span>
+          </div>
+          <button onclick="setLogoScale(100);$('logo-size-slider').value=100" style="margin-top:10px;background:var(--orange);border:none;border-radius:10px;padding:10px 14px;font-size:0.75rem;font-weight:700;color:#fff;cursor:pointer;width:100%">Reset to Default</button>
         </div>
         <!-- Home Screen Background -->
         <div class="admin-card">
@@ -2024,7 +2163,7 @@
           <div class="admin-card-title">Event</div>
           <p style="font-size:0.72rem;color:var(--muted);margin-bottom:10px;line-height:1.4">Name each event. The name goes on every Telegram caption and file name, and you can download the whole event at once.</p>
           <label for="event-name" style="font-size:0.75rem;color:var(--text);font-weight:600;display:block;margin-bottom:4px">Event name</label>
-          <input type="text" id="event-name" placeholder="e.g. Santos Wedding" maxlength="60" oninput="setEventName(this.value)" style="width:100%;padding:10px 12px;border:1.5px solid var(--border);border-radius:8px;font-size:0.82rem;margin-bottom:8px;background:#fff;color:var(--text);box-sizing:border-box">
+          <input type="text" id="event-name" placeholder="e.g. Santos Wedding" maxlength="60" onfocus="_eventNameWas = _event.name" oninput="setEventName(this.value)" onchange="eventNameTyped()" style="width:100%;padding:10px 12px;border:1.5px solid var(--border);border-radius:8px;font-size:0.82rem;margin-bottom:8px;background:#fff;color:var(--text);box-sizing:border-box">
           <p id="event-summary" style="font-size:0.72rem;color:var(--muted);margin-bottom:10px;line-height:1.4"></p>
           <button id="event-send-btn" onclick="sendEventDownload()" class="delay-btn" style="width:100%;margin-bottom:8px">Send event download to Telegram</button>
           <button onclick="startNewEvent()" class="delay-btn" style="width:100%">Start a new event</button>
@@ -2039,7 +2178,7 @@
           <label style="font-size:0.75rem;color:var(--text);font-weight:600;display:block;margin-bottom:4px">Chat ID</label>
           <input type="text" id="tg-chat-id" placeholder="-100123456789" oninput="saveTelegramConfig()" style="width:100%;padding:10px 12px;border:1.5px solid var(--border);border-radius:8px;font-size:0.82rem;margin-bottom:10px;background:#fff;color:var(--text);box-sizing:border-box">
           <p style="font-size:0.68rem;color:var(--muted);margin-bottom:10px;line-height:1.4">To find the Chat ID: add <strong>@raw_data_bot</strong> to your group, it will reply with the chat ID. Remove it after.</p>
-          <button onclick="testTelegramConnection()" class="delay-btn" style="width:100%">Test Connection</button>
+          <button id="tg-test-btn" onclick="testTelegramConnection()" class="delay-btn" style="width:100%">Test Connection</button>
           <p id="tg-outbox" role="status" style="font-size:0.72rem;color:var(--muted);margin-top:10px;line-height:1.4"></p>
         </div>
         <!-- Where photos go -->
@@ -2076,7 +2215,7 @@
         </div>
         <!-- Video Overlay -->
         <div class="admin-card">
-          <div class="admin-card-title">Video Overlay</div>
+          <div class="admin-card-title">Video Frame</div>
           <p style="font-size:0.72rem;color:var(--muted);margin-bottom:10px;line-height:1.4">Upload a transparent PNG shown on top of the video while recording.</p>
           <label class="file-btn" style="margin-bottom:10px">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
@@ -2086,7 +2225,7 @@
           <div id="admin-vidoverlay-preview" style="display:none;text-align:center">
             <img id="admin-vidoverlay-img" style="max-width:100%;max-height:120px;border-radius:8px;border:1.5px solid var(--border);margin-bottom:8px" alt="Video overlay preview">
             <br>
-            <button onclick="removeVideoOverlay()" style="background:#e53935;color:#fff;border:none;border-radius:8px;padding:6px 14px;font-size:0.75rem;font-weight:700;cursor:pointer">Remove Overlay</button>
+            <button onclick="removeVideoOverlay()" style="background:#e53935;color:#fff;border:none;border-radius:8px;padding:6px 14px;font-size:0.75rem;font-weight:700;cursor:pointer">Remove Frame</button>
           </div>
         </div>
         <!-- Layout Sizes -->
@@ -2098,9 +2237,9 @@
           <div id="ls-preview-area" style="background:var(--surface2);border-radius:12px;padding:16px 12px 10px;margin-bottom:16px">
             <div style="display:flex;justify-content:center;margin-bottom:10px">
               <div style="display:flex;gap:6px;background:var(--surface2);border-radius:8px;padding:3px">
-                <button class="ls-tab active" onclick="switchLayoutTab('single')" data-ls-tab="single" style="padding:6px 14px;border:none;border-radius:6px;font-size:0.75rem;font-weight:700;cursor:pointer;transition:background 0.2s,color 0.2s">Single</button>
+                <button class="ls-tab active" onclick="switchLayoutTab('single')" data-ls-tab="single" style="padding:6px 14px;border:none;border-radius:6px;font-size:0.75rem;font-weight:700;cursor:pointer;transition:background 0.2s,color 0.2s">Solo</button>
                 <button class="ls-tab" onclick="switchLayoutTab('double')" data-ls-tab="double" style="padding:6px 14px;border:none;border-radius:6px;font-size:0.75rem;font-weight:700;cursor:pointer;transition:background 0.2s,color 0.2s">Double</button>
-                <button class="ls-tab" onclick="switchLayoutTab('strip')" data-ls-tab="strip" style="padding:6px 14px;border:none;border-radius:6px;font-size:0.75rem;font-weight:700;cursor:pointer;transition:background 0.2s,color 0.2s">Strip</button>
+                <button class="ls-tab" onclick="switchLayoutTab('strip')" data-ls-tab="strip" style="padding:6px 14px;border:none;border-radius:6px;font-size:0.75rem;font-weight:700;cursor:pointer;transition:background 0.2s,color 0.2s">Strip 3</button>
                 <button class="ls-tab" onclick="switchLayoutTab('mini')" data-ls-tab="mini" style="padding:6px 14px;border:none;border-radius:6px;font-size:0.75rem;font-weight:700;cursor:pointer;transition:background 0.2s,color 0.2s">Mini</button>
                 <button class="ls-tab" onclick="switchLayoutTab('strip4')" data-ls-tab="strip4" style="padding:6px 14px;border:none;border-radius:6px;font-size:0.75rem;font-weight:700;cursor:pointer;transition:background 0.2s,color 0.2s">Strip 4</button>
                 <button class="ls-tab" onclick="switchLayoutTab('quad')" data-ls-tab="quad" style="padding:6px 14px;border:none;border-radius:6px;font-size:0.75rem;font-weight:700;cursor:pointer;transition:background 0.2s,color 0.2s">Quad</button>
@@ -2127,9 +2266,9 @@
             <div id="ls-custom-size" style="display:none">
               <div style="display:flex;gap:10px;align-items:center;margin-bottom:8px">
                 <label style="font-size:0.75rem;color:var(--text);font-weight:600;white-space:nowrap">Width (in)</label>
-                <input type="number" id="ls-width-in" value="4" min="0.5" max="20" step="0.1" oninput="applyCustomPrintSize()" onchange="applyCustomPrintSize()" style="width:70px;text-align:center;border:1.5px solid var(--border);border-radius:8px;padding:8px;font-size:0.85rem;font-weight:700">
+                <input type="number" id="ls-width-in" value="4" min="1" max="12" step="0.1" oninput="applyCustomPrintSize()" onblur="_syncPrintSizeUI()" style="width:70px;text-align:center;border:1.5px solid var(--border);border-radius:8px;padding:8px;font-size:0.85rem;font-weight:700">
                 <label style="font-size:0.75rem;color:var(--text);font-weight:600;white-space:nowrap">Height (in)</label>
-                <input type="number" id="ls-height-in" value="6" min="0.5" max="20" step="0.1" oninput="applyCustomPrintSize()" onchange="applyCustomPrintSize()" style="width:70px;text-align:center;border:1.5px solid var(--border);border-radius:8px;padding:8px;font-size:0.85rem;font-weight:700">
+                <input type="number" id="ls-height-in" value="6" min="1" max="12" step="0.1" oninput="applyCustomPrintSize()" onblur="_syncPrintSizeUI()" style="width:70px;text-align:center;border:1.5px solid var(--border);border-radius:8px;padding:8px;font-size:0.85rem;font-weight:700">
               </div>
             </div>
           </div>
@@ -2187,55 +2326,28 @@
           </div>
           <button onclick="resetLayoutSizes()" style="margin-top:14px;background:var(--orange);border:none;border-radius:10px;padding:12px 14px;font-size:0.8rem;font-weight:700;color:#fff;cursor:pointer;width:100%">Reset to Default</button>
         </div>
-        <!-- Home Screen Logo -->
-        <div class="admin-card">
-          <div class="admin-card-title">Home Logo</div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
-            <button onclick="setHomeLogo('default')" id="hlogo-default" class="delay-btn active">Default</button>
-            <button onclick="setHomeLogo('custom')" id="hlogo-custom" class="delay-btn">Custom</button>
-          </div>
-          <div id="hlogo-picker" style="display:none">
-            <label class="file-btn">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-              Choose Logo Image (PNG)
-              <input type="file" id="hlogo-file" accept="image/*" onchange="handleHomeLogoUpload(this)">
-            </label>
-          </div>
-        </div>
-        <!-- Logo Size -->
-        <div class="admin-card">
-          <div class="admin-card-title">Logo Size</div>
-          <div style="display:flex;align-items:center;gap:10px">
-            <input type="range" id="logo-size-slider" min="50" max="300" step="5" value="100"
-              oninput="setLogoScale(this.value)"
-              style="flex:1;accent-color:var(--action-text)">
-            <span id="logo-size-label" style="font-size:0.78rem;font-weight:700;color:var(--text);min-width:38px;text-align:right">100%</span>
-          </div>
-          <button onclick="setLogoScale(100);$('logo-size-slider').value=100" style="margin-top:10px;background:var(--orange);border:none;border-radius:10px;padding:10px 14px;font-size:0.75rem;font-weight:700;color:#fff;cursor:pointer;width:100%">Reset to Default</button>
-        </div>
         <!-- Overlay templates -->
-        <p class="section-label" style="text-align:left;margin-bottom:10px">Overlay Templates</p>
+        <p class="section-label" style="text-align:left;margin-bottom:10px">Frame Templates</p>
         <div class="admin-card">
-          <p style="font-size:0.75rem;color:var(--muted);margin-bottom:10px;line-height:1.5">Download a template PNG for each layout. Design your overlay on top — the checkerboard areas are where photos will show through.</p>
+          <p style="font-size:0.75rem;color:var(--muted);margin-bottom:10px;line-height:1.5">Download a template PNG for each layout. Design your frame on top — the checkerboard areas are where photos will show through.</p>
           <div id="overlay-template-btns" style="display:flex;gap:8px;flex-wrap:wrap"></div>
         </div>
         <!-- Custom overlays -->
-        <p class="section-label" style="text-align:left;margin-bottom:12px">Custom Overlays</p>
+        <p class="section-label" style="text-align:left;margin-bottom:12px">Your Frames</p>
         <div style="background:var(--surface2);border-radius:12px;padding:14px;margin-bottom:14px">
           <div class="form-field" style="margin-bottom:8px">
-            <label class="field-label" style="font-size:0.75rem">Overlay Name</label>
+            <label class="field-label" style="font-size:0.75rem">Frame Name</label>
             <input id="admin-ov-label" class="text-input" type="text" placeholder="e.g. Floral Frame" style="padding:10px 12px;font-size:0.83rem">
           </div>
           <div class="form-field" style="margin-bottom:10px">
             <label class="field-label" style="font-size:0.75rem">For Layout</label>
             <select id="admin-ov-layout" class="text-input" style="padding:10px 12px;font-size:0.83rem;cursor:pointer">
-              <option value="single">Single (1 photo)</option>
+              <option value="single">Solo (1 photo)</option>
               <option value="double">Double (2 photos)</option>
-              <option value="strip">Strip (3 photos)</option>
+              <option value="strip">Strip 3 (3 photos)</option>
               <option value="mini">Mini (3 photos)</option>
               <option value="strip4">Strip 4 (4 photos)</option>
               <option value="quad">Quad (4 photos)</option>
-              <option value="logo">Logo</option>
               <option value="all">All layouts</option>
             </select>
           </div>
@@ -2300,6 +2412,25 @@
     t.classList.remove('show'); void t.offsetWidth; t.classList.add('show');
     clearTimeout(_toastTimer);
     _toastTimer = setTimeout(() => t.classList.remove('show'), Math.min(12000, 3500 + String(msg).length * 45));
+  }
+
+  /* In-app question. The safe answer is the filled button; `seconds` answers
+     yes by itself when nobody taps (used when guests have walked away). */
+  let _askTimer = null;
+  function askFirst({ title, text, yes, no, onYes, onNo, seconds }) {
+    const el = id => document.getElementById(id);
+    const close = then => { clearInterval(_askTimer); _askTimer = null; el('ask-modal').style.display = 'none'; _tapsFrom = Math.max(_tapsFrom, performance.now() + 450); if (then) then(); };
+    clearInterval(_askTimer); _askTimer = null;
+    el('ask-title').textContent = title;
+    el('ask-text').textContent = text;
+    el('ask-no').textContent = no;
+    el('ask-no').onclick = () => close(onNo);
+    el('ask-yes').onclick = () => close(onYes);
+    let left = seconds;
+    const label = () => { el('ask-yes').textContent = seconds ? `${yes} (${left})` : yes; };
+    label();
+    if (seconds) _askTimer = setInterval(() => { if (--left <= 0) close(onYes); else label(); }, 1000);
+    el('ask-modal').style.display = 'flex';
   }
 
   // A damaged saved setting must never stop the booth from opening: anything
@@ -2367,7 +2498,11 @@
   let _recInterval = null;
 
   /* ─── Custom editor state ──────────────────────── */
-  let _editorItems = [];   // [{type:'sticker'|'photo', emoji?, img?, x, y, w, h}]
+  // Stickers on this guest's photo, in print-size pixels. They are drawn on top at
+  // every render, so a new filter, frame or retake keeps them, and they stay movable.
+  let _stickers = [];
+  let _editorItems = [];   // the editor's working copy: [{type:'sticker'|'imgsticker'|'photo', emoji?, img?, x, y, w, h, rot}]
+  let _editorUndo = [];    // earlier versions of _editorItems
   let _editorBgImg = null;
   let _editorDrag  = null; // {idx, offX, offY}
   let _editorSel   = -1;   // selected item index
@@ -2394,8 +2529,8 @@
       const geo = layoutGeometry();
       W = geo.cw; H = geo.ch;
     } catch (e) { /* not yet initialized — use defaults */ }
-    const mk = (id, label, body) => ({
-      id, label, isStock: true, layout: 'all', enabled: true,
+    const mk = (id, label, body, forLayout = 'all') => ({
+      id, label, isStock: true, layout: forLayout, enabled: true,
       dataUrl: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
         `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 ${100*H/W}" ` +
         `preserveAspectRatio="none" width="${W}" height="${H}">${body}</svg>`
@@ -2440,7 +2575,8 @@
         `<path fill-rule="evenodd" fill="white"
            d="M0 0H100V${vb}H0Z M4.5 4.5H95.5V${vb*0.81}H4.5Z"/>
          <rect x="4.5" y="${vb*0.81}" width="91" height="${vb*0.145}" fill="rgba(248,244,236,0.95)"/>
-         <rect x="0.3" y="0.3" width="99.4" height="${vb-0.6}" fill="none" stroke="#d8d0be" stroke-width="0.4"/>`
+         <rect x="0.3" y="0.3" width="99.4" height="${vb-0.6}" fill="none" stroke="#d8d0be" stroke-width="0.4"/>`,
+        'single' // its wide bottom edge covers the last photo on every other layout
       ),
       mk('stock-neon', 'Neon',
         `<polyline points="3,16 3,3 16,3"               fill="none" stroke="#c8831c" stroke-width="2.6" stroke-linecap="square"/>
@@ -2459,10 +2595,10 @@
       ),
       mk('stock-party', 'Party',
         `${confetti}
-         <text x="10" y="19" font-size="8" font-family="serif" fill="#c8831c" opacity="0.9">&#9733;</text>
-         <text x="84" y="19" font-size="7" font-family="serif" fill="#e8a840" opacity="0.9">&#9733;</text>
-         <text x="10" y="${vb-11}" font-size="7" font-family="serif" fill="#e8a840" opacity="0.9">&#9733;</text>
-         <text x="83" y="${vb-11}" font-size="8" font-family="serif" fill="#c8831c" opacity="0.9">&#9733;</text>`
+         <text x="1" y="20" font-size="6" font-family="serif" fill="#c8831c" opacity="0.9">&#9733;</text>
+         <text x="93" y="20" font-size="6" font-family="serif" fill="#e8a840" opacity="0.9">&#9733;</text>
+         <text x="1" y="${vb-15}" font-size="6" font-family="serif" fill="#e8a840" opacity="0.9">&#9733;</text>
+         <text x="93" y="${vb-15}" font-size="6" font-family="serif" fill="#c8831c" opacity="0.9">&#9733;</text>`
       ),
     ];
     // Restore enabled states
@@ -2859,6 +2995,7 @@
     strip4: Object.assign({}, LAYOUT_SIZE_DEFAULTS, { printW: 2, printH: 6 }),
     quad:   Object.assign({}, LAYOUT_SIZE_DEFAULTS, { printW: 4, printH: 6 })
   };
+  const LAYOUT_SIZES_FACTORY = JSON.parse(JSON.stringify(LAYOUT_SIZES)); // Reset to Default
   function _ls(layoutName) { return LAYOUT_SIZES[layoutName] || LAYOUT_SIZES.single; }
   // Expose the active layout's values through the same variable names the rest
   // of the app uses. We update these getters/setters whenever `layout` changes.
@@ -3060,7 +3197,7 @@
       const source = ctx.createBufferSource();
       source.buffer = _customSoundBuffer;
       source.connect(ctx.destination);
-      source.start(0);
+      source.start(0, 0, CUSTOM_SOUND_MAX_MS / 1000);
       _customSoundSource = source;
       source.onended = () => { if (_customSoundSource === source) _customSoundSource = null; };
       return true;
@@ -3140,19 +3277,64 @@
   // session starts. Capture/record code checks it after every await and
   // stops, so a cancelled countdown can never keep shooting in the background.
   let _sessionId = 0;
+  let _endCountdown = () => {}; // a cancelled countdown ends now: waiting out a long sound blocked the next guest
   function _cancelSession() {
     _sessionId++;
+    _endCountdown();
     retakeIndex = null;
     if (_mediaRecorder && _mediaRecorder.state === 'recording') stopRecording();
+    if (_customSoundSource) { try { _customSoundSource.stop(); } catch {} _customSoundSource = null; }
   }
 
   /* ─── Screen ──────────────────────────────────────── */
+  let _tapsFrom = 0;
   function showScreen(id) {
     document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
     $(id).classList.add('active');
+    _tapsFrom = performance.now() + (id === 'thankyou' || id === 'video-preview' ? 1500 : 450);
+    if (id !== 'video-preview') $('vid-playback').pause(); // it kept playing, with sound, behind the home screen
     // Save session state on screen change (skip claim screen)
     if (id !== 'claim-screen') _saveSession(id);
   }
+
+  // The second tap of a double tap lands on the next screen: on "Get my photos"
+  // it hit Start over and the guest lost everything. Ignore taps on a new screen,
+  // longest on the two screens where Start over is the button under that finger.
+  document.addEventListener('click', e => {
+    // The camera is opening for a retake: Continue now would be cut off by it
+    const opening = (_startingBooth || _startingRetake) && e.target.closest('#preview');
+    if (opening) notify('Starting camera…');
+    if (opening || (performance.now() < _tapsFrom && e.target.closest('.screen'))) { e.stopPropagation(); e.preventDefault(); }
+  }, true);
+
+  // Guests walk away and their photo and QR codes stay up for the next people.
+  // After 2 minutes without a touch, ask; with no answer, go back to the start.
+  const IDLE_MS = 120000;
+  let _lastTouch = Date.now();
+  ['pointerdown', 'touchstart', 'keydown'].forEach(t => document.addEventListener(t, () => { _lastTouch = Date.now(); }, { capture: true, passive: true }));
+  setInterval(() => {
+    const at = document.querySelector('.screen.active');
+    if (!at || at.id === 'home' || at.id === 'claim-screen' || busy || _startingBooth || _recBusy() || _askTimer) return;
+    if (Date.now() - _lastTouch < IDLE_MS) return;
+    askFirst({
+      title: 'Still there?', text: 'The booth goes back to the start by itself.',
+      yes: 'Start over', no: 'I’m still here', seconds: 30,
+      onNo: () => { _lastTouch = Date.now(); },
+      onYes: async () => {
+        // Photos nobody continued with yet are not archived: do that first
+        const on = id => $(id).classList.contains('active');
+        if (on('camera')) closeCameraKeepPhotos(); // a retake nobody took: the photos are still here
+        if (on('editor-screen')) closeEditor();
+        if (on('preview')) {
+          const sid = _sessionId;
+          await _previewRender;
+          if (sid !== _sessionId) return; // someone is using the booth again
+          if (compositeDataUrl) showGifScreen();
+        }
+        startOver();
+      }
+    });
+  }, 5000);
 
   let _saveSessionTimer = null;
   function _saveSession(screenId) {
@@ -3317,6 +3499,7 @@
       }
     }
     if (sid !== _sessionId) { got.getTracks().forEach(t => t.stop()); return false; } // guest left meanwhile
+    if (withAudio && !got.getAudioTracks().length) notify('The microphone is off, so this video will have no sound. To fix it: Settings → Safari → Microphone → Allow, then refresh this page.');
     stream = got;
     stream.getVideoTracks()[0].addEventListener('ended', _reviveCamera); // not fired by our own stop()
     video.srcObject = stream;
@@ -3363,19 +3546,8 @@
   // Preview-screen mirror: flips the captured photos horizontally and re-renders
   let _previewMirrored = false;
   let _mirroring = false;
-  function _syncMirrorBtn() {
-    const lbl = $('preview-mirror-label');
-    if (lbl) lbl.textContent = _previewMirrored ? 'Mirrored' : 'Mirror';
-    const btn = $('preview-mirror-btn');
-    if (btn) btn.style.background = _previewMirrored ? 'var(--orange)' : '';
-    if (btn) btn.style.color = _previewMirrored ? '#fff' : '';
-  }
-  function togglePreviewMirror() {
-    if (!photos || !photos.length || _mirroring) return;
-    _mirroring = true;
-    const sid = _sessionId;
-    // Flip each photo in-place via canvas
-    Promise.all(photos.map(src => new Promise((resolve) => {
+  function _flipPhoto(src) {
+    return new Promise(resolve => {
       const img = new Image();
       img.onload = () => {
         const c = document.createElement('canvas');
@@ -3388,13 +3560,28 @@
       };
       img.onerror = () => resolve(src);
       img.src = src;
-    }))).then(flipped => {
+    });
+  }
+  function _syncMirrorBtn() {
+    const lbl = $('preview-mirror-label');
+    if (lbl) lbl.textContent = _previewMirrored ? 'Mirrored' : 'Mirror';
+    const btn = $('preview-mirror-btn');
+    if (btn) btn.style.background = _previewMirrored ? 'var(--orange)' : '';
+    if (btn) btn.style.color = _previewMirrored ? '#fff' : '';
+  }
+  function togglePreviewMirror() {
+    if (!photos || !photos.length || _mirroring) return;
+    _mirroring = true;
+    const sid = _sessionId;
+    Promise.all(photos.map(_flipPhoto)).then(flipped => {
       _mirroring = false;
       if (sid !== _sessionId) return; // guest left: these photos must not reach the next session
       photos = flipped;
+      _stickers = _stickers.map(_mirrorSticker);
       _previewMirrored = !_previewMirrored;
       // Re-build thumbs and composite
       if (typeof buildRetakeStrip === 'function') buildRetakeStrip();
+      renderOverlayGallery(); // the frame buttons show the first photo
       reRenderComposite();
       _syncMirrorBtn();
     });
@@ -3446,6 +3633,8 @@
     } catch (e) {
       console.warn('Could not enumerate cameras:', e);
     }
+    // Which camera it is, and so whether to mirror it, is only certain now
+    applyMirror();
   }
 
   async function switchCamera(deviceId) {
@@ -3496,12 +3685,13 @@
     _cancelSession();
     busy = false; shutter.disabled = false;
     cdOverlay.classList.remove('show');
-    _resetSessionOutputs();
     const startBtn = document.querySelector('.start-btn');
     const startLabel = startBtn ? startBtn.innerHTML : '';
     if (startBtn) { startBtn.disabled = true; startBtn.textContent = 'Starting camera…'; }
     try {
       await _startBoothInner();
+      // Retake all with a camera that didn't start: the photos are still here
+      if ($('preview').classList.contains('active')) reRenderComposite();
     } finally {
       _startingBooth = false;
       if (startBtn) { startBtn.disabled = false; startBtn.innerHTML = startLabel; }
@@ -3528,13 +3718,14 @@
     if (_soundPreset === 'custom' && _customSoundUrl && !_customSoundBuffer) {
       await Promise.race([_decodeCustomSound(_customSoundUrl), new Promise(r => setTimeout(r, 1500))]);
     }
+    const isVideo = (layout === 'video');
+    // Camera failed (permission denied / no device): stay where we are, with
+    // the last photos intact — startCamera already told the guest what to do.
+    if (!(await startCamera(isVideo))) return;
+    _resetSessionOutputs();
     photos = [];
     activeFilter = 'none';
     activeOverlay = null;
-    const isVideo = (layout === 'video');
-    // Camera failed (permission denied / no device): stay where we are —
-    // startCamera already told the guest what to do.
-    if (!(await startCamera(isVideo))) return;
     if (isVideo) {
       _loadMediabunny().catch(() => {}); // warm up the MP4 packager before the recording ends
       // The frame guide must show exactly what gets recorded (vidWidth×vidHeight),
@@ -3545,16 +3736,7 @@
       $('shutter').style.display = 'none';
       $('rec-btn').style.display = '';
       showVideoOverlayOnCamera(true);
-      // Video preview: size the element to exactly match vidWidth×vidHeight aspect ratio
-      // so the preview shows exactly what will be recorded (center-cropped by object-fit:cover).
-      const videoEl = $('video');
-      const screenW = window.innerWidth, screenH = window.innerHeight;
-      const vAR = vidWidth / vidHeight, sAR = screenW / screenH;
-      let pw, ph;
-      if (sAR > vAR) { ph = screenH; pw = screenH * vAR; }
-      else            { pw = screenW; ph = screenW / vAR; }
-      videoEl.style.cssText = 'position:absolute;inset:auto;top:50%;left:50%;width:' + Math.round(pw) + 'px;height:' + Math.round(ph) + 'px;object-fit:cover;background:#000';
-      applyMirror();
+      _fitVideoView();
     } else {
       $('shutter').style.display = '';
       $('rec-btn').style.display = 'none';
@@ -3566,6 +3748,36 @@
       applyMirror();
     }
     showScreen('camera');
+  }
+
+  // Video preview: size the element to exactly match vidWidth×vidHeight aspect ratio
+  // so the preview shows exactly what will be recorded (center-cropped by object-fit:cover).
+  function _fitVideoView() {
+    const screenW = window.innerWidth, screenH = window.innerHeight;
+    const vAR = vidWidth / vidHeight, sAR = screenW / screenH;
+    let pw, ph;
+    if (sAR > vAR) { ph = screenH; pw = screenH * vAR; }
+    else            { pw = screenW; ph = screenW / vAR; }
+    const size = 'position:absolute;inset:auto;top:50%;left:50%;width:' + Math.round(pw) + 'px;height:' + Math.round(ph) + 'px;';
+    $('video').style.cssText = size + 'object-fit:cover;background:#000';
+    // The overlay is stretched over the recorded picture; show it the same way
+    const ov = $('video-overlay-img');
+    ov.style.cssText = size + 'transform:translate(-50%,-50%);object-fit:fill;pointer-events:none;z-index:5;display:' + ov.style.display;
+    applyMirror();
+  }
+  window.addEventListener('resize', () => { if (layout === 'video' && $('camera').classList.contains('active')) _fitVideoView(); }); // iPad turned
+
+  // The house icon sits where people tap by accident, and the photos are gone after it
+  function leaveSession() {
+    const what = $('video-preview').classList.contains('active') ? 'video' : 'photos';
+    askFirst({ title: 'Go back to the start?', text: `Your ${what} will be deleted.`, yes: 'Leave', no: `Keep my ${what}`, onYes: goHome });
+  }
+
+  // Start over on the code screens. With a code still missing the guest would leave with nothing.
+  function nextGuest() {
+    if (!document.querySelector('.screen.active :is(#qr-photo, #qr-gif, #video-qr) :is(.spin-ring, .btn-ghost)')) { startOver(); return; }
+    const failed = !document.querySelector('.screen.active :is(#qr-photo, #qr-gif, #video-qr) .spin-ring');
+    askFirst({ title: 'Leave without the code?', text: `${failed ? 'It could not load yet' : 'It is still loading'}, and it will not come back after this.`, yes: 'Start over', no: 'Wait for the code', onYes: startOver });
   }
 
   function goHome() {
@@ -3596,14 +3808,26 @@
   /* ─── Video recording ──────────────────────────────── */
   // True from stop() until onstop has finalized the blob. A second tap in that
   // window used to start a hidden recording that replaced the guest's video.
-  let _recStopping = false;
-  function toggleRecording() {
-    if (_recStopping) return;
+  let _recStopping = false, _recCounting = false;
+  const _recBusy = () => _recStopping || _recCounting || !!(_mediaRecorder && _mediaRecorder.state === 'recording');
+  async function toggleRecording() {
+    if (_recStopping || _recCounting) return;
     if (_mediaRecorder && _mediaRecorder.state === 'recording') {
       stopRecording();
     } else if (stream && !_cameraLive()) {
       _reviveCamera(); // it would record a frozen picture
-    } else {
+    } else if (stream) {
+      // Audio made after the countdown could stay silent on iOS: make it in this tap
+      if (stream.getAudioTracks().length) { try { _recAudioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch {} }
+      const sid = _sessionId;
+      _recCounting = true;
+      try { await runCountdown('Get ready!', Math.min(3, countdownSecs)); }
+      finally { _recCounting = false; }
+      cdOverlay.classList.remove('show');
+      if (sid !== _sessionId || !(await _ensureCamera()) || sid !== _sessionId) {
+        if (_recAudioCtx) { try { _recAudioCtx.close(); } catch {} _recAudioCtx = null; }
+        return;
+      }
       try { startRecording(); }
       catch (e) {
         console.error('[rec] could not start:', e);
@@ -3646,21 +3870,13 @@
     }
 
     // Draw loop: video (mirror if enabled) + overlay onto canvas
-    // Crop camera feed to fill the admin-configured output aspect ratio (cover mode)
-    const outW = rc.width, outH = rc.height;
-    const camAR = vw / vh, outAR = outW / outH;
-    // Source crop rectangle — center-crop to match output aspect ratio
-    let sx, sy, sw, sh;
-    if (camAR > outAR) {
-      // Camera is wider — crop sides
-      sh = vh; sw = vh * outAR;
-      sx = (vw - sw) / 2; sy = 0;
-    } else {
-      // Camera is taller — crop top/bottom
-      sw = vw; sh = vw / outAR;
-      sx = 0; sy = (vh - sh) / 2;
-    }
+    // Crop camera feed to fill the admin-configured output aspect ratio (cover mode).
+    // Worked out per frame: turning the iPad swaps the camera's width and height.
+    const outW = rc.width, outH = rc.height, outAR = outW / outH;
     function drawFrame() {
+      const cw = vid.videoWidth || vw, ch = vid.videoHeight || vh;
+      const sw = Math.min(cw, ch * outAR), sh = Math.min(ch, cw / outAR);
+      const sx = (cw - sw) / 2, sy = (ch - sh) / 2;
       rctx.save();
       if (_shouldMirror()) {
         rctx.translate(outW, 0);
@@ -3681,7 +3897,7 @@
     if (audioTracks.length > 0) {
       try {
         // Boost audio volume through a GainNode so recorded video is louder
-        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const audioCtx = _recAudioCtx || new (window.AudioContext || window.webkitAudioContext)();
         const source = audioCtx.createMediaStreamSource(new MediaStream(audioTracks));
         const gainNode = audioCtx.createGain();
         gainNode.gain.value = 3.0; // 3× louder
@@ -3741,6 +3957,7 @@
       // Regular MP4 so the guest can post it to Instagram and Messenger
       const blob = await _socialMp4(raw);
       if (recSid !== _sessionId) return; // guest left while it was being prepared
+      if (!blob) { notify('The video came out without a picture. Please record it again.'); goHome(); return; }
       if (_recordedBlobUrl) URL.revokeObjectURL(_recordedBlobUrl);
       _recordedBlobUrl = URL.createObjectURL(blob);
       _recordedBlob = blob; // keep blob reference for direct upload
@@ -3796,10 +4013,7 @@
       // Size the panel to the recording's own shape — no black letterbox bars
       vid.onloadedmetadata = () => {
         if (!vid.videoWidth || !vid.videoHeight) return;
-        const ar = (vid.videoWidth / vid.videoHeight).toFixed(4);
-        const panel = $('vid-panel');
-        panel.style.aspectRatio = ar;
-        panel.style.width = `min(100%, calc(max(160px, 100dvh - 700px) * ${ar}))`;
+        $('vid-panel').style.setProperty('--ar', (vid.videoWidth / vid.videoHeight).toFixed(4));
       };
       vid.src = _recordedBlobUrl;
       vid.muted = false;
@@ -3820,6 +4034,12 @@
     p.textContent = text;
     slot.appendChild(p);
   }
+  // Spinner; on slow Wi-Fi it says so instead of just turning
+  function _qrWait(slot) {
+    slot.innerHTML = '<div style="text-align:center"><span class="spin-ring" style="display:inline-block"></span><p style="visibility:hidden;margin-top:12px;font-size:1rem;line-height:1.4;color:var(--muted)">Still uploading. The Wi-Fi is slow, please wait.</p></div>';
+    const p = slot.querySelector('p');
+    setTimeout(() => { p.style.visibility = ''; }, 6000);
+  }
   function _qrRetry(slot, retry) {
     slot.innerHTML = '';
     const btn = document.createElement('button');
@@ -3834,16 +4054,18 @@
 
   /* Guest QR for the recorded video → save page for its permanent Supabase link */
   async function _renderVideoQR() {
-    const slot = $('video-qr');
+    const slot = $('video-qr'), blob = _recordedBlob;
     if (!slot) return;
-    if (!_sbConfigured() || !_recordedBlob) { _qrNote(slot, 'QR sharing is not set up'); return; }
-    slot.innerHTML = '<span class="spin-ring"></span>';
+    if (!_sbConfigured() || !blob) { _qrNote(slot, 'QR sharing is not set up'); return; }
+    _qrWait(slot);
     try {
       const url = await _sbVideoLink();
+      if (blob !== _recordedBlob) return; // a slow upload: this is the next guest's screen now
       slot.innerHTML = '';
       _renderQRInto(slot, _guestQrUrl(url, 'video'));
     } catch (e) {
       console.warn('[qr] video upload failed:', e.message, e);
+      if (blob !== _recordedBlob) return;
       _qrRetry(slot, _renderVideoQR);
     }
   }
@@ -3859,11 +4081,7 @@
   }
 
   function retakeVideo() {
-    // Clear the previous upload's cached result and blob URL so the next
-    // showVideoPreview() uploads fresh and shows a new QR.
-    try { if (_recordedBlobUrl) URL.revokeObjectURL(_recordedBlobUrl); } catch {}
-    _recordedBlobUrl = null;
-    _recordedBlob = null;
+    // startBooth clears the last recording once the camera is running
     layout = 'video';
     startBooth();
   }
@@ -4062,6 +4280,7 @@
       localStorage.setItem('hb_vid_w', String(w));
       localStorage.setItem('hb_vid_h', String(h));
     } catch {}
+    refreshOverlayTemplateButtons();
     const wEl = $('vid-w-num'); if (wEl) wEl.value = w;
     const hEl = $('vid-h-num'); if (hEl) hEl.value = h;
     document.querySelectorAll('.vsize-btn').forEach(b => {
@@ -4104,7 +4323,8 @@
       const idx = retakeIndex;
       await runCountdown(`Retake photo ${idx + 1}`);
       if (cancelled()) return;
-      const dataUrl = await _takeShot();
+      let dataUrl = await _takeShot();
+      if (_previewMirrored) dataUrl = await _flipPhoto(dataUrl); // like the others
       if (cancelled()) return;
       photos[idx] = dataUrl;
       markThumb(idx, dataUrl);
@@ -4144,9 +4364,13 @@
     showPreviewScreen();
   }
 
+  const CUSTOM_SOUND_MAX_MS = 10000;
   function runCountdown(label, secsOverride) {
     const sid = _sessionId;
-    return new Promise(resolve => {
+    return new Promise(done => {
+      let timer;
+      const resolve = () => { clearTimeout(timer); done(); };
+      _endCountdown = resolve;
       // Re-prime audio so iOS doesn't lose sound mid-session
       _ensureAudioReady();
       cdLabel.textContent = label;
@@ -4165,8 +4389,12 @@
           // When custom sound is active, take the photo after the sound finishes
           if (_soundPreset === 'custom' && _customSoundUrl) {
             _getCustomSoundDuration().then(dur => {
-              // Wait for sound to finish, then resolve (take photo)
-              setTimeout(resolve, Math.max(150, dur));
+              if (sid !== _sessionId) return;
+              // Wait for sound to finish, then resolve (take photo). The number
+              // stays up meanwhile, and a whole song can't hold up the booth.
+              cdNum.style.animation = 'none';
+              cdLabel.textContent = 'Smile!';
+              timer = setTimeout(resolve, Math.max(150, Math.min(dur, CUSTOM_SOUND_MAX_MS)));
             });
             return;
           }
@@ -4174,7 +4402,7 @@
           playCountdownTick();
         }
         n--;
-        setTimeout(tick, 1000);
+        timer = setTimeout(tick, 1000);
       }
       tick();
     });
@@ -4320,7 +4548,7 @@
   // pick another filter, while it is still drawing (that used to archive strips
   // with blank slots).
   function _compositeJob() {
-    return { shots: photos.slice(), layout, filter: activeFilter, overlay: activeOverlay,
+    return { shots: photos.slice(), layout, filter: activeFilter, overlay: activeOverlay, stickers: _stickers,
              cw: CELL_W, ch: CELL_H, gap: GAP, pT: _padT(), pR: _padR(), pB: _padB(), pL: _padL() };
   }
   async function buildComposite(gen, opts = {}, job = _compositeJob()) {
@@ -4389,6 +4617,12 @@
         if (isObsolete()) return null;
         c.drawImage(ov, 0, 0, cw, ch);
       } catch (e) { console.warn('Overlay load failed:', e); }
+    }
+    if (job.stickers.length) {
+      c.save();
+      c.scale(cw / (job.pL + g.cols * job.cw + (g.cols - 1) * job.gap + job.pR), ch / (job.pT + g.rows * job.ch + (g.rows - 1) * job.gap + job.pB));
+      job.stickers.forEach(it => _drawSticker(c, it));
+      c.restore();
     }
     const url = comp.toDataURL('image/png');
     _freeCanvas(comp);
@@ -4469,8 +4703,7 @@
     });
   }
   function saveOverlays() {
-    try { localStorage.setItem(LS_KEY, JSON.stringify(overlays)); }
-    catch { notify('Storage full — try deleting an existing overlay.'); }
+    return _safeSetItem(LS_KEY, JSON.stringify(overlays));
   }
   function saveStockEnabled() {
     const states = {};
@@ -4553,6 +4786,8 @@
       item.className = 'ov-item' + (activeOverlay && activeOverlay.id === ov.id ? ' selected' : '');
       const thumb = document.createElement('img');
       thumb.className = 'ov-item-thumb'; thumb.src = ov.dataUrl; thumb.alt = ov.label;
+      // The frame around the guest's own photo: white frames looked like empty buttons
+      if (photos[0]) { thumb.style.background = `url(${photos[0]}) center/cover`; thumb.style.objectFit = 'fill'; }
       const lbl = document.createElement('div');
       lbl.className = 'ov-item-label'; lbl.textContent = ov.label;
       item.append(thumb, lbl);
@@ -4634,8 +4869,11 @@
     }
   }
 
+  let _startingRetake = false;
   async function startRetakeSingle(index) {
-    if (!(await startCamera())) return;
+    if (_startingRetake || _startingBooth || _mirroring) return; // a double tap switched the camera off again
+    _startingRetake = true;
+    try { if (!(await startCamera())) return; } finally { _startingRetake = false; }
     if (!$('preview').classList.contains('active')) { stopStream(); return; } // moved on meanwhile
     _updateCropRatio();
     retakeIndex = index;
@@ -4645,11 +4883,14 @@
     showScreen('camera');
   }
 
-  function retake() { photos = []; startBooth(); }
+  function retake() {
+    askFirst({ title: 'Retake all?', text: photos.length > 1 ? `Your ${photos.length} photos will be replaced. To change just one, tap it.` : 'Your photo will be replaced.',
+               yes: 'Retake all', no: 'Keep my photos', onYes: startBooth });
+  }
 
   async function continueFlow() {
     await _previewRender; // tapped before the photo, or its new filter, was drawn
-    if (compositeDataUrl && $('preview').classList.contains('active')) showGifScreen();
+    if (compositeDataUrl && !$('gif-screen').classList.contains('active') && ($('preview').classList.contains('active') || $('editor-screen').classList.contains('active'))) showGifScreen();
   }
 
   /* ── iOS-safe download helper ──────────────────────
@@ -4718,7 +4959,7 @@
   let _tgPhotoUploaded = false; // prevent double Telegram uploads
   // FIX (qr cache): keep the Telegram upload result so doGetQR can reuse it
   // instead of double-uploading the same media.
-  let _tgGifQueued = null; // _gifKey of the last GIF put in the Telegram outbox
+  let _tgGifQueued = new Set(); // _gifKey of every GIF of this guest put in the Telegram outbox
   let _uploadedPhotoVersion = -1; // _compositeVersion the uploads above belong to
   let _gifKey = null;             // photos + filter + delay the current GIF was made from
 
@@ -4737,9 +4978,14 @@
     _tgPhotoUploaded = false;
     _uploadedPhotoVersion = -1;
     _gifKey = null;
-    _tgGifQueued = null;
-    _sbPhoto = null; _sbGif = null; _sbVideo = null; _gifVideo = null;
+    _tgGifQueued = new Set();
+    _sbPhoto = null; _sbGifs = {}; _sbVideo = null; _gifVideo = null;
     _previewMirrored = false; _syncMirrorBtn();
+    _stickers = [];
+    frameDelay = 500;
+    document.querySelectorAll('.delay-btn[data-d]').forEach(b => b.classList.toggle('active', Number(b.dataset.d) === 500));
+    $('vid-playback').removeAttribute('src');
+    $('video-qr').innerHTML = '';
     compositeDataUrl = null; gifUrl = null; exportMode = 'photo';
   }
 
@@ -4760,8 +5006,6 @@
     // Only rebuild (and re-upload) the GIF when its inputs changed — going
     // Back → Continue with the same photos reuses the finished GIF.
     if (withGif && _currentGifKey() !== _gifKey) {
-      frameDelay = 500;
-      document.querySelectorAll('.delay-btn[data-d]').forEach(b => b.classList.toggle('active', Number(b.dataset.d) === 500));
       _gifKey = _currentGifKey();
       if (gifUrl) { try { URL.revokeObjectURL(gifUrl); } catch {} }
       gifUrl = null; _gifIsMp4 = false; _gifExt = 'gif'; _cachedMp4Blob = null;
@@ -4838,10 +5082,13 @@
 
   // Recording → regular MP4. Falls back to the original file if anything
   // fails (it still plays; it just may not import into Stories/Messenger).
+  // null when there is sound but not one frame of picture: a struggling iPad can do that.
   async function _socialMp4(blob) {
     try {
       const mb = await _loadMediabunny();
       const input = new mb.Input({ formats: mb.ALL_FORMATS, source: new mb.BlobSource(blob) });
+      const picture = await input.getPrimaryVideoTrack();
+      if (!picture || !await new mb.EncodedPacketSink(picture).getFirstPacket()) return null;
       const output = new mb.Output({ format: new mb.Mp4OutputFormat({ fastStart: 'in-memory' }), target: new mb.BufferTarget() });
       const conv = await mb.Conversion.init({ input, output, video: { codec: 'avc' }, audio: { codec: 'aac' } });
       if (!conv.isValid) throw new Error(conv.discardedTracks.map(t => t.reason).join(', ') || 'not convertible');
@@ -4866,7 +5113,9 @@
         if (await mb.canEncodeVideo('avc')) return await _within(30000, _encodeGifVideo(mb, job), 'The GIF video');
       } catch (e) { console.warn('[gif-video] encoder failed, recording the frames instead:', e.message); }
       // Older iPadOS without WebCodecs H.264: record the frames instead
-      return _socialMp4((await _within(30000, _framesToMp4(job), 'The GIF video')).blob);
+      const video = await _socialMp4((await _within(30000, _framesToMp4(job), 'The GIF video')).blob);
+      if (!video) throw new Error('no picture in it');
+      return video;
     })();
     entry.promise.catch(e => { console.warn('[gif-video] failed:', e.message); if (_gifVideo === entry) _gifVideo = null; });
     return (_gifVideo = entry).promise;
@@ -5152,13 +5401,13 @@
         <div id="qr-slot-photo" style="display:flex;flex-direction:column;align-items:center;gap:12px;min-width:${QR_PX}px">
           <div style="${tagStyle}">Photo</div>
           <div id="qr-photo" style="width:${QR_PX}px;height:${QR_PX}px;display:flex;align-items:center;justify-content:center"><span class="spin-ring"></span></div>
-          <div style="${captionStyle}">Scan to download</div>
+          <div class="qr-cap" style="${captionStyle}">Scan to download</div>
         </div>
         ${hasGif ? `
         <div id="qr-slot-gif" style="display:flex;flex-direction:column;align-items:center;gap:12px;min-width:${QR_PX}px">
           <div style="${tagStyle}">GIF (video)</div>
           <div id="qr-gif" style="width:${QR_PX}px;height:${QR_PX}px;display:flex;align-items:center;justify-content:center"><span class="spin-ring"></span></div>
-          <div style="${captionStyle}">Scan to download</div>
+          <div class="qr-cap" style="${captionStyle}">Scan to download</div>
         </div>` : ''}
       </div>
     `;
@@ -5172,12 +5421,12 @@
       const slot = $(slotId);
       if (!slot) return;
       if (!_sbConfigured()) { _qrNote(slot, 'QR sharing is not set up'); return; }
-      slot.innerHTML = '<span class="spin-ring"></span>';
+      _qrWait(slot);
       try {
         const url = await getLink();
         if ($(slotId) !== slot) return; // screen was rebuilt meanwhile
         slot.innerHTML = '';
-        _renderQRInto(slot, _guestQrUrl(url, label === 'GIF' ? 'gif' : 'video'));
+        _renderQRInto(slot, _guestQrUrl(url, label === 'GIF' ? 'gif' : 'photo'));
       } catch (e) {
         console.warn(`[qr] ${label} upload failed:`, e.message, e);
         _qrRetry(slot, () => fill(slotId, getLink, label));
@@ -5248,8 +5497,8 @@
         recorder.start();
 
         // Draw each frame at a natural pace, loop 3× for a nice video
-        const delayMs = 400;
-        const loops = 3;
+        const delayMs = job.delay;
+        const loops = job.delay >= 1000 ? 2 : 3;
         const track = stream.getVideoTracks()[0];
         for (let loop = 0; loop < loops; loop++) {
           for (let i = 0; i < frames.length; i++) {
@@ -5286,8 +5535,8 @@
      our MP4, because sendAnimation strictly validates MP4 input and
      rejects iPad-recorded files. */
   function _uploadGifToTelegram(gifBlob, job) {
-    if (!_tgConfigured() || _tgGifQueued === job.key) return; // once per GIF
-    _tgGifQueued = job.key;
+    if (!_tgWanted() || _tgGifQueued.has(job.key)) return; // once per GIF, also when the speed is changed and changed back
+    _tgGifQueued.add(job.key);
     const speed = { 200: 'Fast', 500: 'Medium', 1000: 'Slow' }[job.delay] || 'Custom';
     const captionExtra = `GIF · ${speed} speed (${job.delay / 1000} s per photo)`;
     // HD: send the H.264 version at full photo resolution, not the 360 px .gif
@@ -5354,9 +5603,9 @@
   const ADMIN_TAB_OF = {
     'Sessions Completed': 'booth', 'Camera': 'booth', 'Countdown — between photos': 'booth',
     'Video Duration': 'booth', 'Camera Sound': 'booth', 'Available Layouts': 'booth', 'Features': 'booth',
-    'Home Background': 'look', 'Button Color': 'look', 'Home Logo': 'look', 'Logo Size': 'look',
+    'Home Background': 'look', 'Button Color': 'look', 'Your Logo': 'look', 'Logo Size': 'look',
     'Custom Filters': 'look', 'Filters Shown to Guests': 'look', 'Custom Sticker Upload': 'look', 'Sticker Emojis': 'look',
-    'Video Overlay': 'look', 'Overlay Templates': 'look', 'Custom Overlays': 'look',
+    'Video Frame': 'look', 'Frame Templates': 'look', 'Your Frames': 'look',
     'Event': 'sharing', 'Telegram': 'sharing', 'Where photos go': 'sharing',
     'Layout Sizes': 'print'
   };
@@ -5373,6 +5622,8 @@
       body.dataset.tabbed = '1';
     }
     body.querySelectorAll('[data-tab]').forEach(el => el.classList.toggle('tab-on', el.dataset.tab === name));
+    if (name === 'print') switchLayoutTab(_activeLayoutTab); // load the numbers of the layout it shows
+    else _applyActiveLayoutSizes(layout);
     document.querySelectorAll('.admin-tab').forEach(b => {
       b.classList.toggle('active', b.dataset.adminTab === name);
       b.setAttribute('aria-selected', String(b.dataset.adminTab === name));
@@ -5404,17 +5655,15 @@
 
   function handleAdminOverlayUpload() {
     const fi = $('admin-ov-file'); if (!fi.files.length) return;
-    const file = fi.files[0];
-    if (file.size > 3 * 1024 * 1024) { notify('PNG must be under 3 MB.'); fi.value = ''; return; }
     const label = $('admin-ov-label').value.trim() || 'Untitled';
     const ovLayout = $('admin-ov-layout').value;
-    const reader = new FileReader();
-    reader.onload = e => {
-      overlays.unshift({ id: String(Date.now()), label, layout: ovLayout, enabled: true, dataUrl: e.target.result });
-      saveOverlays(); renderAdminPanel();
-      fi.value = ''; $('admin-ov-label').value = '';
-    };
-    reader.readAsDataURL(file);
+    _readPicture(fi.files[0], { max: Infinity, mb: 3, keep: true }, url => {
+      overlays.unshift({ id: String(Date.now()), label, layout: ovLayout, enabled: true, dataUrl: url });
+      if (!saveOverlays()) overlays.shift();
+      renderAdminPanel();
+      $('admin-ov-label').value = '';
+    });
+    fi.value = '';
   }
 
   function toggleOverlayEnabled(id) {
@@ -5441,10 +5690,11 @@
       if (btn) btn.classList.toggle('active', n===sndPreset);
     });
     if ($('snd-upload')) $('snd-upload').style.display = sndPreset==='custom' ? 'block' : 'none';
+    $('snd-remove').style.display = _customSoundUrl ? '' : 'none';
     // Highlight saved button color
     const btnColor = localStorage.getItem('hb_btn_color');
     $('hbtn-default').classList.toggle('active', !btnColor);
-    if (btnColor) { const ci = $('hbtn-color-input'); if (ci) ci.value = btnColor; }
+    if (btnColor) _cpickerShow('hbtn', btnColor);
     // Highlight saved home bg button
     const hbgType = localStorage.getItem('hb_home_bg_type') || 'default';
     ['default','color','image'].forEach(t => {
@@ -5454,8 +5704,7 @@
     $('hbg-color-picker').style.display = hbgType==='color' ? 'block' : 'none';
     $('hbg-image-picker').style.display = hbgType==='image' ? 'block' : 'none';
     if (hbgType === 'color') {
-      const ci = $('hbg-color-input');
-      if (ci) ci.value = localStorage.getItem('hb_home_bg_value') || '#fdf6ee';
+      _cpickerShow('hbg', localStorage.getItem('hb_home_bg_value') || '#fdf6ee');
     }
     // Highlight saved logo button
     const hlogoType = localStorage.getItem('hb_home_logo') ? 'custom' : 'default';
@@ -5469,7 +5718,6 @@
     renderAdminEvent();
     _outboxIds().then(ids => _tgOutboxStatus(ids.length)).catch(() => {});
     renderVideoOverlayPreview();
-    drawLayoutPreviews();
     renderColorSwatches();
     renderCustomFilterList();
     renderFilterVisibilityList();
@@ -5481,7 +5729,7 @@
     loadOverlays();
     const list = $('admin-ov-list');
     list.innerHTML = '';
-    const LAYOUT_LABELS = { single: 'Single', double: 'Double', strip: 'Strip', mini: 'Mini', strip4: 'Strip 4', quad: 'Quad', logo: 'Logo', video: 'Video', all: 'All' };
+    const LAYOUT_LABELS = { single: 'Solo', double: 'Double', strip: 'Strip 3', mini: 'Mini', strip4: 'Strip 4', quad: 'Quad', logo: 'Logo', video: 'Video', all: 'All' };
 
     function makeRow(ov, isStock) {
       const row = document.createElement('div');
@@ -5579,24 +5827,20 @@
     const container = document.getElementById('overlay-template-btns');
     if (!container) return;
     const layouts = [
-      { key: 'single', label: 'Single' },
+      { key: 'single', label: 'Solo' },
       { key: 'double', label: 'Double' },
-      { key: 'strip',  label: 'Strip' },
+      { key: 'strip',  label: 'Strip 3' },
       { key: 'mini',   label: 'Mini' },
       { key: 'strip4', label: 'Strip 4' },
       { key: 'quad',   label: 'Quad' },
-      { key: 'logo',   label: 'Logo' },
       { key: 'video',  label: 'Video' }
     ];
     const btnStyle = 'flex:1;min-width:70px;padding:9px 6px;background:#fff;border:1.5px solid var(--border);border-radius:10px;font-size:0.72rem;font-weight:700;color:var(--text);cursor:pointer;line-height:1.3';
     let html = '';
     layouts.forEach(l => {
       let w, h;
-      if (l.key === 'video') { w = 1280; h = 720; }
-      else if (l.key === 'logo') {
-        const d = _templateDims('single');
-        w = d.cellW + 2 * d.pT; h = w;
-      } else {
+      if (l.key === 'video') { w = vidWidth; h = vidHeight; }
+      else {
         const d = _templateDims(l.key);
         w = d.cw; h = d.ch;
       }
@@ -5608,14 +5852,9 @@
   function downloadOverlayTemplate(layoutName) {
     let cw, ch, positions, CW, CH, G, P;
     if (layoutName === 'video') {
-      const VW = 1280, VH = 720;
+      const VW = vidWidth, VH = vidHeight;
       cw = VW; ch = VH; CW = VW; CH = VH; G = 0; P = 0;
       positions = [{x:0, y:0, w:VW, h:VH, label:'VIDEO'}];
-    } else if (layoutName === 'logo') {
-      const d = _templateDims('single');
-      CW = d.cellW; CH = d.cellH; G = d.gap; P = d.pT;
-      cw = CW + 2*P; ch = CW + 2*P;
-      positions = [{x:P, y:P, w:CW, h:CW - 200, label:'PHOTO'}];
     } else {
       const d = _templateDims(layoutName);
       cw = d.cw; ch = d.ch; CW = d.cellW; CH = d.cellH; G = d.gap;
@@ -5706,6 +5945,8 @@
   let TELEGRAM_CHAT_ID   = localStorage.getItem('hb_tg_chat_id') || '';
 
   function _tgConfigured() { return !!(TELEGRAM_BOT_TOKEN && TELEGRAM_CHAT_ID); }
+  // One of the two missing is a slip in Admin: the copies wait on the iPad until it's back
+  function _tgWanted() { return !!(TELEGRAM_BOT_TOKEN || TELEGRAM_CHAT_ID); }
 
   /* ─── Outbox ──────────────────────────────────────────
      Every archive copy for Telegram (photo, GIF, video) is saved on the iPad
@@ -5756,16 +5997,21 @@
     if (item && !item.blob) item.blob = new Blob([item.buf], { type: item.type });
     return item;
   }
-  async function _outboxAdd(item) {
+  const _outboxHeld = new Set(); // being uploaded directly right now, the pump leaves these alone
+  async function _outboxAdd(item, hold) {
+    let id;
     try {
       const { blob, ...rest } = item;
       const buf = await blob.arrayBuffer();
-      await _outboxTx('readwrite', st => st.add({ ...rest, buf, type: blob.type }));
+      id = await _outboxTx('readwrite', st => st.add({ ...rest, buf, type: blob.type }));
     } catch (e) {
       console.warn('[outbox] storage would not take it, holding in memory:', e.message);
-      _outboxMem.push({ ...item, id: 'mem' + crypto.randomUUID() });
+      id = 'mem' + crypto.randomUUID();
+      _outboxMem.push({ ...item, id });
     }
+    if (hold) _outboxHeld.add(id);
     _tgPump();
+    return id;
   }
   async function _outboxDelete(id) {
     if (typeof id === 'string') _outboxMem = _outboxMem.filter(x => x.id !== id);
@@ -5784,7 +6030,7 @@
 
   // kind: photo | gif | video. method: the Telegram send method.
   async function _tgArchive(blob, method, kind, extra, shotLayout) {
-    if (!_tgConfigured() || !blob) return;
+    if (!_tgWanted() || !blob) return;
     const ext = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif', 'video/webm': 'webm' }[blob.type.split(';')[0]] || 'mp4';
     await _outboxAdd({ method, blob, filename: `${_eventFilePrefix()}-${_stamp()}-${kind}.${ext}`, caption: _tgCaption(extra, shotLayout) });
   }
@@ -5808,6 +6054,8 @@
       const why = json.description || `HTTP ${r.status}`;
       if (r.status === 429) return { retryAfter: (json.parameters && json.parameters.retry_after) || 5, why };
       if (r.status === 413) return { drop: true, why }; // over Telegram's 50 MB limit
+      if (r.status === 401 || r.status === 404) return { why, issue: 'Telegram does not accept this Bot Token. Check it above.' };
+      if (r.status === 403 || (r.status === 400 && /chat|bot|member/i.test(why))) return { why, issue: 'Telegram cannot send to this chat. Check the Chat ID, and that the bot is still in the group.' };
       // A file Telegram rejects never goes through; a wrong token or chat waits for the fix in Admin
       if (r.status === 400 && !/chat|bot|rights|member|token/i.test(why) && item.tries >= 2) return { drop: true, why };
       return { why };
@@ -5823,6 +6071,7 @@
   let _tgPumping = false, _tgAgain = false, _tgRetryTimer = null;
   let _tgHold = 0;               // Telegram asked us to wait until then
   const _outboxWait = new Map(); // id → { tries, until }
+  const _outboxTo = new Map();   // id → 'guest' (storage) or 'tg'
   async function _tgPump() {
     if (_tgPumping) { _tgAgain = true; return; }
     _tgPumping = true;
@@ -5832,32 +6081,42 @@
       do {
         _tgAgain = false; next = Infinity;
         const ids = await _outboxIds();
-        let left = ids.length, failed = 0;
+        let left = ids.length;
+        // Counted apart: with storage down, its waiting files held up every Telegram copy
+        const failed = { guest: 0, tg: 0 };
         _tgOutboxStatus(left);
         for (const id of ids) {
+          if (_outboxHeld.has(id)) continue;
           const wait = _outboxWait.get(id) || { tries: 0, until: 0 };
           if (wait.until > Date.now()) { next = Math.min(next, wait.until); continue; }
+          if (failed[_outboxTo.get(id)] === 3) { next = Math.min(next, Date.now() + 4000); continue; }
           const item = await _outboxGet(id);
           if (!item) { left--; continue; }
+          const to = item.guest ? 'guest' : 'tg';
+          _outboxTo.set(id, to);
+          if (failed[to] === 3) { next = Math.min(next, Date.now() + 4000); continue; }
           if (!item.guest && !_tgConfigured()) continue;
           if (!item.guest && _tgHold > Date.now()) { next = Math.min(next, _tgHold); continue; }
           item.tries = wait.tries;
           const res = item.guest ? await _guestSend(item) : await _tgSend(item);
+          if (!item.guest) { _tgIssue = res.issue || ''; if (res.drop) _tgLost++; }
           if (res.ok || res.drop) {
             if (res.drop) console.warn('[outbox] refused', item.filename || item.path, '-', res.why);
             await _outboxDelete(id);
             _outboxWait.delete(id);
+            _outboxTo.delete(id);
             _tgOutboxStatus(--left);
-            failed = 0;
+            failed[to] = 0;
             continue;
           }
           console.warn('[outbox] will retry', item.filename || item.path, '-', res.why);
+          _tgOutboxStatus(left);
           if (res.retryAfter) _tgHold = Date.now() + res.retryAfter * 1000;
           wait.tries++;
           wait.until = Date.now() + (res.retryAfter ? res.retryAfter * 1000 : Math.min(60000, 2000 * 2 ** Math.min(wait.tries, 5)));
           _outboxWait.set(id, wait);
           next = Math.min(next, wait.until);
-          if (++failed === 3) break; // no connection: the others would fail too
+          failed[to]++; // three in a row: no connection there, the others would fail too
         }
       } while (_tgAgain);
     } catch (e) {
@@ -5869,9 +6128,21 @@
     if (next < Infinity) _tgRetryTimer = setTimeout(_tgPump, Math.max(500, next - Date.now()));
   }
   function _tgPumpNow() { _outboxWait.forEach(w => { w.until = 0; }); _tgPump(); }
+  let _tgIssue = '', _tgLost = 0; // what Telegram last complained about; files it will never take
+  let _sbIssue = '';              // the same for guest storage
   function _tgOutboxStatus(n) {
     const el = $('tg-outbox');
-    if (el) el.textContent = n ? `${n} file${n === 1 ? '' : 's'} waiting to send. They go out by themselves once Telegram is reachable.` : 'Everything has been sent to Telegram.';
+    if (!el) return;
+    const files = k => `${k} file${k === 1 ? '' : 's'}`;
+    const waiting = n ? `${files(n)} waiting to send. ` : '';
+    let text = n ? waiting + 'They go out by themselves once the internet is back.' : 'Everything has been sent.';
+    if (!_tgWanted()) text = waiting + 'Telegram is not set up, so it gets no copies.';
+    else if (!_tgConfigured()) text = waiting + `Telegram is not set up: the ${TELEGRAM_BOT_TOKEN ? 'Chat ID' : 'Bot Token'} is missing.`;
+    else if (_tgIssue) text = waiting + _tgIssue;
+    if (n && _sbIssue) text = _tgIssue || !_tgConfigured() ? `${text} ${_sbIssue}` : waiting + _sbIssue;
+    if (_tgLost) text += ` ${files(_tgLost)} could not be sent: Telegram refused ${_tgLost === 1 ? 'it' : 'them'} (the limit is 50 MB per file).`;
+    el.textContent = text;
+    el.style.color = _tgIssue || _tgLost || (n && _sbIssue) || !_tgConfigured() ? '#b3261e' : '';
   }
   window.addEventListener('online', _tgPumpNow);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) _tgPumpNow(); });
@@ -5918,7 +6189,8 @@
   // One file for guest storage. Its address is fixed up front, so a retry, now
   // or from the outbox, always sends the same file to the same place.
   function _guestFile(kind, blob, contentType, ext) {
-    return { guest: true, kind, blob, contentType, path: `${new Date().toISOString().slice(0, 10)}/${crypto.randomUUID()}.${ext}` };
+    const s = _stamp(); // the iPad's own date: UTC still says yesterday until 8 am in Manila
+    return { guest: true, kind, blob, contentType, event: _event.started, path: `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}/${crypto.randomUUID()}.${ext}` };
   }
   // Upload it; resolves to its public URL.
   async function _sbPut(file, tries = 3) {
@@ -5950,29 +6222,37 @@
   // Outbox: a guest file that could not be uploaded while the guest was here
   async function _guestSend(item) {
     try {
-      await _eventAdd(item.kind, await _sbPut(item, 1));
+      await _eventAdd(item, await _sbPut(item, 1));
+      _sbIssue = '';
       return { ok: true };
     } catch (e) {
-      return { why: e.message, drop: e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429 && item.tries >= 4 };
+      _sbIssue = e.status >= 400 && e.status < 500 ? `The photo storage for guests refuses new files (error ${e.status}). Check the Supabase account.` : '';
+      // Only a file that can never be stored is given up. Anything else (storage
+      // full, paused or misconfigured) gets fixed one day, and the file is still here.
+      return { why: e.message, drop: item.tries >= 4 && /too large|maximum allowed size|mime type|invalid key/i.test(e.message) };
     }
   }
 
   // One upload per version of each output, shared by the eager background
-  // upload and the QR screen. After a failed try the file waits in the outbox
+  // upload and the QR screen. The file is in the outbox until it has arrived
   // (the event download still gets it) and Retry sends that same file.
-  let _sbPhoto = null; // { version, make, file, promise }
-  let _sbGif = null;   // { key, … }
+  let _sbPhoto = null; // { version, make, file, kept, promise }
+  let _sbGifs = {};    // the same, per _gifKey
   let _sbVideo = null; // { blob, … }
   function _sbLink(entry) {
     if (!entry.promise) {
       entry.promise = (async () => {
-        if (!entry.file) entry.file = await entry.make();
+        if (!entry.file) {
+          entry.file = await entry.make();
+          entry.kept = _outboxAdd(entry.file, true); // on this iPad too, in case it is refreshed meanwhile
+        }
         try {
           const url = await _sbPut(entry.file);
-          _eventAdd(entry.file.kind, url);
+          _eventAdd(entry.file, url);
+          entry.kept.then(async id => { await _outboxDelete(id); _outboxHeld.delete(id); _tgPump(); });
           return url;
         } catch (e) {
-          if (!entry.queued) { entry.queued = true; await _outboxAdd(entry.file); }
+          entry.kept.then(id => { _outboxHeld.delete(id); _tgPump(); }); // the outbox takes over
           throw e;
         }
       })();
@@ -5994,8 +6274,8 @@
   function _sbGifLink(job = _gifJob()) {
     // Guests get the GIF as an MP4: Stories and Messenger import that as a
     // moving clip, while a .gif file arrives as a still image.
-    if (!_sbGif || _sbGif.key !== job.key) _sbGif = { key: job.key, make: async () => _guestFile('gif', await _gifVideoBlob(job), 'video/mp4', 'mp4') };
-    return _sbLink(_sbGif);
+    if (!_sbGifs[job.key]) _sbGifs[job.key] = { make: async () => _guestFile('gif', await _gifVideoBlob(job), 'video/mp4', 'mp4') };
+    return _sbLink(_sbGifs[job.key]);
   }
   function _sbVideoLink() {
     const blob = _recordedBlob;
@@ -6006,10 +6286,10 @@
     return _sbLink(_sbVideo);
   }
 
-  // Video QR codes open save.html: an iPhone only plays a bare video link and
-  // offers no way to save it, so that page adds a Save to Photos button.
+  // QR codes open save.html: a bare photo or video link gives an iPhone no
+  // visible way to save it, so that page adds a Save to Photos button.
   function _guestQrUrl(url, kind) {
-    const m = /\/storage\/v1\/object\/public\/booth\/(\d{4}-\d{2}-\d{2}\/[0-9a-f-]{36}\.(?:mp4|webm))$/.exec(url);
+    const m = /\/storage\/v1\/object\/public\/booth\/(\d{4}-\d{2}-\d{2}\/[0-9a-f-]{36}\.(?:mp4|webm|jpg|png))$/.exec(url);
     return m ? new URL(`save.html?t=${kind}&f=${m[1]}`, location.href).href : url;
   }
 
@@ -6025,6 +6305,7 @@
   const _eventTx = (mode, fn) => _idb('pngbooth-event', 'event', undefined, mode, fn);
   const _eventReady = _eventTx('readonly', st => st.get('now')).then(e => {
     if (_isEvent(e) && (e.saved || 0) > (_event.saved || 0)) { _event = e; renderAdminEvent(); }
+    if (!_event.saved) _eventSave(); // its start time marks which files belong to it
   }).catch(e => console.warn('[event]', e.message));
   function _eventSave() {
     _event.saved = Date.now();
@@ -6032,10 +6313,14 @@
     _eventTx('readwrite', st => st.put(_event, 'now')).catch(e => console.warn('[event] not saved:', e.message));
     renderAdminEvent();
   }
-  async function _eventAdd(kind, url) {
+  async function _eventAdd(file, url) {
     await _eventReady;
+    // A second tab may have added files since: start from the newest list
+    const other = _saved('hb_event', _isEvent);
+    if (other && (other.saved || 0) > (_event.saved || 0)) _event = other;
+    if (file.event && file.event !== _event.started) return; // it finished uploading after a new event began
     if (_event.files.some(f => f.u === url)) return; // retry and outbox both got through
-    _event.files.push({ k: kind, u: url, t: Date.now() });
+    _event.files.push({ k: file.kind, u: url, t: Date.now() });
     _eventSave();
   }
   function _eventFilePrefix() {
@@ -6046,34 +6331,68 @@
     _event.name = v.trim().slice(0, 60);
     _eventSave();
   }
-  function startNewEvent() {
-    if (_event.files.length && !confirm(`Start a new event? This iPad's download list for "${_event.name || 'this event'}" (${_event.files.length} files) will be cleared. Everything already in Telegram stays there.`)) return;
-    _event = { name: '', started: Date.now(), files: [] };
-    _eventSave();
-    $('event-name').value = '';
+  async function startNewEvent(name = '') {
+    // A name typed right before tapping the button is the new event's name
+    if (!name && document.activeElement === $('event-name') && _event.name !== _eventNameWas) name = _event.name;
+    const begin = () => {
+      _event = { name, started: Date.now(), files: [] };
+      _eventNameWas = name;
+      _eventSave();
+      $('event-name').value = name;
+    };
+    const waiting = (await _outboxIds().catch(() => [])).length;
+    if (!_event.files.length && !waiting) { begin(); return; }
+    askFirst({
+      title: 'Start a new event?',
+      text: !_event.files.length ? `${waiting} file${waiting === 1 ? ' is' : 's are'} still uploading. To get ${waiting === 1 ? 'it' : 'them'} in this event’s download, wait first.` : `The list of ${_event.files.length} file${_event.files.length === 1 ? '' : 's'} from ${(name ? _eventNameWas : _event.name) || 'this event'} on this iPad will be cleared, so send its event download first. Everything already in Telegram stays there.` +
+        (waiting ? ` ${waiting} still uploading: wait for ${waiting === 1 ? 'it' : 'them'} if you want everything in the download.` : ''),
+      yes: 'Start new event', no: 'Not yet', onYes: begin,
+      onNo: () => { if (name) { setEventName(_eventNameWas); $('event-name').value = _event.name; } }
+    });
+  }
+  // A new name typed over the old one is usually a new event, and without this
+  // the next guests landed in the last event's download
+  let _eventNameWas = '';
+  async function eventNameTyped() {
+    const name = _event.name, was = _eventNameWas;
+    _flashSaved();
+    if (!name || name === was) return;
+    const n = _event.files.length || (await _outboxIds().catch(() => [])).length;
+    if (!n) return;
+    setEventName(was); // until it's answered: a refresh now must not rename the old event
+    askFirst({ // also when the old name was cleared first: those files still belong to it
+      title: 'Is this a new event?', text: `${was || 'This event'} already has ${n} file${n === 1 ? '' : 's'} on this iPad.`,
+      yes: 'New event', no: 'Same event, new name',
+      onYes: () => startNewEvent(name), onNo: () => setEventName(name)
+    });
   }
   function renderAdminEvent() {
     const el = $('event-summary');
     if (!el) return;
-    const n = k => _event.files.filter(f => f.k === k).length;
+    const n = (k, word) => { const c = _event.files.filter(f => f.k === k).length; return `${c} ${word}${c === 1 ? '' : 's'}`; };
     const since = new Date(_event.started).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-    el.textContent = `On this iPad since ${since}: ${n('photo')} photos · ${n('gif')} GIFs · ${n('video')} videos`;
+    el.textContent = `On this iPad since ${since}: ${n('photo', 'photo')} · ${n('gif', 'GIF')} · ${n('video', 'video')}`;
     const input = $('event-name');
     if (input && document.activeElement !== input) input.value = _event.name;
   }
   async function sendEventDownload() {
     if (!_tgConfigured()) { notify('Set up Telegram first (Bot Token and Chat ID, below).'); return; }
-    if (!_event.files.length) { notify('No photos, GIFs or videos for this event yet.'); return; }
-    const btn = $('event-send-btn');
-    btn.disabled = true;
+    if (!_event.files.length) {
+      notify((await _outboxIds().catch(() => [])).length ? 'The files of this event are still uploading. Try again in a few minutes.' : 'No photos, GIFs or videos for this event yet.');
+      return;
+    }
+    const btn = $('event-send-btn'), label = btn.textContent;
+    btn.disabled = true; btn.textContent = 'Sending…';
     const res = await _tgSend({
       method: 'sendDocument', tries: 0,
       blob: new Blob([_eventDownloadHtml()], { type: 'text/html' }),
       filename: `${_eventFilePrefix()}-download.html`,
-      caption: `${BRAND} — ${_event.name || 'Event'} — ${_event.files.length} files from this iPad. Open this on a computer and click Download all.`
+      caption: `${BRAND} — ${_event.name || 'Event'} — ${_event.files.length} file${_event.files.length === 1 ? '' : 's'} from this iPad. Open this on a computer and click Download all.`
     });
-    btn.disabled = false;
-    notify(res.ok ? 'Sent to Telegram. Open the file on a computer and click Download all.' : 'Could not send to Telegram: ' + res.why);
+    btn.disabled = false; btn.textContent = label;
+    const waiting = (await _outboxIds().catch(() => [])).length;
+    notify(!res.ok ? 'Could not send to Telegram: ' + (res.issue || res.why)
+      : 'Sent to Telegram. Open the file on a computer and click Download all.' + (waiting ? ` ${waiting} file${waiting === 1 ? ' is' : 's are'} still uploading: send it again later to include ${waiting === 1 ? 'it' : 'them'}.` : ''));
   }
   // A small page the operator opens on a computer: Download all → one ZIP.
   function _eventDownloadHtml() {
@@ -6108,14 +6427,16 @@ var files = E.files.map(function (f) {
   count[f.k] = (count[f.k] || 0) + 1;
   return { u: f.u, name: folder[f.k] + '/' + label[f.k] + '-' + String(count[f.k]).padStart(3, '0') + '.' + f.u.split('.').pop() };
 });
-document.getElementById('sum').textContent = [count.photo && count.photo + ' photos', count.gif && count.gif + ' GIFs', count.video && count.video + ' videos'].filter(Boolean).join(' · ');
+document.getElementById('sum').textContent = ['photo', 'gif', 'video'].filter(function (k) { return count[k]; }).map(function (k) { return count[k] + ' ' + (k === 'gif' ? 'GIF' : k) + (count[k] === 1 ? '' : 's'); }).join(' · ');
 files.forEach(function (f) {
   var li = document.createElement('li'), a = document.createElement('a');
   a.href = f.u + '?download=' + encodeURIComponent(f.name.split('/')[1]); a.textContent = f.name;
   li.appendChild(a); document.getElementById('list').appendChild(li);
 });
 document.getElementById('all').onclick = async function () {
-  var btn = this, st = document.getElementById('st'), zip = new JSZip(), failed = [];
+  var btn = this, st = document.getElementById('st'), failed = [];
+  if (!window.JSZip) { st.textContent = 'The ZIP maker could not load. Check the internet and refresh this page, or save the files one by one below.'; return; }
+  var zip = new JSZip();
   btn.disabled = true;
   for (var i = 0; i < files.length; i++) {
     st.textContent = 'Downloading ' + (i + 1) + ' of ' + files.length + '…';
@@ -6148,8 +6469,12 @@ document.getElementById('all').onclick = async function () {
     else localStorage.removeItem('hb_tg_bot_token');
     if (TELEGRAM_CHAT_ID) _safeSetItem('hb_tg_chat_id', TELEGRAM_CHAT_ID);
     else localStorage.removeItem('hb_tg_chat_id');
-    _tgPumpNow(); // files that waited for a working token / chat
+    // Files that waited for a working token / chat, once the typing stops
+    _tgIssue = '';
+    clearTimeout(_tgTypeTimer);
+    _tgTypeTimer = setTimeout(_tgPumpNow, 1500);
   }
+  let _tgTypeTimer = null;
 
   function _restoreTelegramConfig() {
     const tok = localStorage.getItem('hb_tg_bot_token') || '';
@@ -6532,6 +6857,7 @@ document.getElementById('all').onclick = async function () {
     _resetSessionOutputs();
     photos = [];
     activeFilter = 'none'; activeOverlay = null;
+    stopStream();
     _clearSession();
     showScreen('home');
   }
@@ -6545,36 +6871,37 @@ document.getElementById('all').onclick = async function () {
       if (btn) btn.classList.toggle('active', n===name);
     });
     $('snd-upload').style.display = name==='custom' ? 'block' : 'none';
+    $('snd-remove').style.display = _customSoundUrl ? '' : 'none';
   }
   function handleSoundUpload(input) {
     const file = input.files[0];
     if (!file) return;
+    input.value = '';
     if (file.size > 2 * 1024 * 1024) { notify('Sound file too large (max 2 MB)'); return; }
     const reader = new FileReader();
-    reader.onload = e => {
-      _customSoundUrl = e.target.result;
-      try {
-        localStorage.setItem('hb_sound_custom', _customSoundUrl);
-        // Auto-switch preset to "custom" so the upload immediately takes effect
-        localStorage.setItem('hb_sound_preset', 'custom');
-        _soundPreset = 'custom';
-        document.querySelectorAll('[id^="snd-"]').forEach(b => {
-          if (b.classList.contains('delay-btn')) b.classList.toggle('active', b.id === 'snd-custom');
-        });
-      } catch (err) {
-        console.warn('[sound] localStorage save failed (storage full?)', err);
-        notify('Saved for this session, but storage is full so it may not persist on reload. Try a smaller audio file.');
+    reader.onload = async e => {
+      const before = _customSoundUrl;
+      await _decodingCustomSound; // an earlier sound still loading
+      await _decodeCustomSound(e.target.result);
+      if (!_customSoundBuffer) { // the sound that worked stays
+        if (before) _decodeCustomSound(before);
+        notify('This sound can’t be played. Try an MP3, M4A or WAV file.');
+        return;
       }
+      _customSoundUrl = e.target.result;
       _customAudio = new Audio(_customSoundUrl);
-      _customAudio.volume = 1.0;
       _customAudio.preload = 'auto';
-      _customAudio.load();
-      // Decode into AudioBuffer for reliable Web Audio API playback
-      _customSoundBuffer = null;
-      _decodeCustomSound(_customSoundUrl);
+      setSoundPreset('custom');
+      const secs = Math.round(_customSoundBuffer.duration);
+      if (_safeSetItem('hb_sound_custom', _customSoundUrl) && secs * 1000 > CUSTOM_SOUND_MAX_MS) notify(`This sound is ${secs} seconds long. The booth plays the first ${CUSTOM_SOUND_MAX_MS / 1000}, then takes the photo.`);
     };
     reader.onerror = err => { console.warn('[sound] file read failed', err); notify('Could not read audio file'); };
     reader.readAsDataURL(file);
+  }
+  function removeCustomSound() {
+    localStorage.removeItem('hb_sound_custom');
+    _customSoundUrl = _customSoundBuffer = _customAudio = null;
+    setSoundPreset('default');
   }
   function previewSound() {
     if (_soundPreset === 'custom') {
@@ -6595,6 +6922,7 @@ document.getElementById('all').onclick = async function () {
     if (type==='default') {
       localStorage.removeItem('hb_btn_color');
       applyButtonColor(null);
+      _cpickerShow('hbtn', '#c8831c');
     }
   }
   function applyButtonColor(hex) {
@@ -6603,15 +6931,18 @@ document.getElementById('all').onclick = async function () {
       $('hbtn-default').classList.remove('active');
     }
     // Drive the theme through CSS variables so every button keeps its role
-    // (filled primary, outlined secondary). The chosen color becomes the brand
-    // color; button fills and brand-colored text use darker shades of it so
-    // white text and labels still meet 4.5:1 whatever the admin picks.
+    // (filled primary, outlined secondary). The big buttons get the exact color
+    // that was picked, with white or dark words, whichever reads better; lines,
+    // toggles and brand-colored text use darker shades of it (4.5:1).
     const root = document.documentElement.style;
     if (!hex) {
-      ['--brand', '--orange', '--action-text'].forEach(v => root.removeProperty(v));
+      ['--brand', '--orange', '--action-text', '--fill', '--on-fill'].forEach(v => root.removeProperty(v));
       return;
     }
-    root.setProperty('--brand', hex);
+    root.setProperty('--brand', _shadeForContrast(hex, '#fdf6ee', 2.5)); // the PNG letters: white or pale pink vanished on cream
+    const white = _shadeForContrast(hex, '#ffffff', 4.5).toLowerCase() === hex.toLowerCase();
+    root.setProperty('--fill', hex);
+    root.setProperty('--on-fill', white ? '#ffffff' : '#1d1204');
     root.setProperty('--orange', _shadeForContrast(hex, '#ffffff', 4.5));
     root.setProperty('--action-text', _shadeForContrast(hex, '#fce8c8', 4.6));
   }
@@ -6842,8 +7173,7 @@ document.getElementById('all').onclick = async function () {
 
   function resetCustomFilter() {
     if (!_editingFilter) return;
-    const id = _editingFilter.id, name = _editingFilter.name;
-    _editingFilter = Object.assign(_defaultFilterParams(), { id, name });
+    _editingFilter = Object.assign(_defaultFilterParams(), { id: _editingFilter.id, name: $('cf-name').value });
     _showCfEditor();
   }
 
@@ -6858,28 +7188,24 @@ document.getElementById('all').onclick = async function () {
       btn.style.cssText = 'padding:6px 12px;border:1.5px solid var(--border);border-radius:16px;background:#fff;font-size:0.72rem;font-weight:700;color:var(--text);cursor:pointer';
       btn.onclick = () => {
         if (!_editingFilter) return;
-        const { id, name } = _editingFilter;
-        _editingFilter = Object.assign({ id, name, tintR: 0, tintG: 0, tintB: 0 }, p);
+        // Keep the name being typed; a preset has its own
+        _editingFilter = Object.assign({ tintR: 0, tintG: 0, tintB: 0 }, p, { id: _editingFilter.id, name: $('cf-name').value });
         _showCfEditor();
       };
       wrap.appendChild(btn);
     });
   }
 
-  async function filterFromPhoto(input) {
-    const file = input.files[0]; input.value = '';
-    if (!file) return;
-    const dataUrl = await new Promise(r => {
-      const reader = new FileReader();
-      reader.onload = e => r(e.target.result);
-      reader.readAsDataURL(file);
+  function filterFromPhoto(input) {
+    _readPicture(input.files[0], { max: 400, mb: 30 }, async dataUrl => {
+      const params = await analyzeFilterFromImage(dataUrl);
+      _editingFilter = Object.assign({
+        id: 'f' + Date.now().toString(36),
+        name: 'From Photo'
+      }, params);
+      _showCfEditor();
     });
-    const params = await analyzeFilterFromImage(dataUrl);
-    _editingFilter = Object.assign({
-      id: 'f' + Date.now().toString(36),
-      name: 'From Photo'
-    }, params);
-    _showCfEditor();
+    input.value = '';
   }
 
   function _showCfEditor() {
@@ -6979,6 +7305,7 @@ document.getElementById('all').onclick = async function () {
     _editingFilter = null;
     $('cf-editor').style.display = 'none';
     renderCustomFilterList();
+    renderFilterVisibilityList();
     renderPreviewFilterPills();
   }
 
@@ -6994,6 +7321,7 @@ document.getElementById('all').onclick = async function () {
     _customFilters = _customFilters.filter(f => f.id !== id);
     _safeSetItem('hb_custom_filters', JSON.stringify(_customFilters));
     renderCustomFilterList();
+    renderFilterVisibilityList();
     renderPreviewFilterPills();
   }
 
@@ -7026,33 +7354,31 @@ document.getElementById('all').onclick = async function () {
 
   async function testTelegramConnection() {
     if (!_tgConfigured()) { notify('Please enter Bot Token and Chat ID first.'); return; }
+    const btn = $('tg-test-btn'), label = btn.textContent;
+    btn.disabled = true; btn.textContent = 'Testing…';
+    const ask = async (method, body) => {
+      const ac = new AbortController(), timer = setTimeout(() => ac.abort(), 15000);
+      try {
+        const r = await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/${method}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ac.signal });
+        return { status: r.status, ...(await r.json()) };
+      } finally { clearTimeout(timer); }
+    };
     try {
-      // First verify the chat exists
-      const r = await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getChat?chat_id=${TELEGRAM_CHAT_ID}`);
-      const json = await r.json();
-      if (!json.ok) {
-        notify('Connection failed: ' + (json.description || 'Unknown error'));
-        return;
-      }
-      const title = json.result.title || json.result.first_name || json.result.username || 'Chat';
-      // Send a test message to the chat
-      const msg = await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          chat_id: TELEGRAM_CHAT_ID,
-          text: '📸 *' + BRAND + ' connected\\!*\n\nPhotos, GIFs, and videos from the booth will be sent here\\.',
-          parse_mode: 'MarkdownV2'
-        })
+      const chat = await ask('getChat', { chat_id: TELEGRAM_CHAT_ID });
+      if (chat.status === 401 || chat.status === 404) { notify('Telegram does not accept this Bot Token. Copy it again from @BotFather.'); return; }
+      if (!chat.ok) { notify('Telegram cannot find this chat. Check the Chat ID, and that the bot was added to the group.\n\n(' + (chat.description || 'Unknown error') + ')'); return; }
+      const title = chat.result.title || chat.result.first_name || chat.result.username || 'Chat';
+      const msg = await ask('sendMessage', {
+        chat_id: TELEGRAM_CHAT_ID,
+        text: '📸 *' + BRAND + ' connected\\!*\n\nPhotos, GIFs, and videos from the booth will be sent here\\.',
+        parse_mode: 'MarkdownV2'
       });
-      const msgJson = await msg.json();
-      if (msgJson.ok) {
-        notify('Connected to: ' + title + '\n\nA test message was sent to the chat.');
-      } else {
-        notify('Connected to: ' + title + '\n\nBut could not send message: ' + (msgJson.description || 'Unknown error') + '\n\nMake sure the bot is added to the chat.');
-      }
+      if (msg.ok) { _tgIssue = ''; _tgPumpNow(); notify('Connected to: ' + title + '\n\nA test message was sent to the chat.'); }
+      else notify('Connected to: ' + title + '\n\nBut could not send message: ' + (msg.description || 'Unknown error') + '\n\nMake sure the bot is added to the chat.');
     } catch (e) {
-      notify('Connection failed: ' + e.message);
+      notify('Telegram did not answer. Check the Wi-Fi and try again.');
+    } finally {
+      btn.disabled = false; btn.textContent = label;
     }
   }
 
@@ -7160,10 +7486,9 @@ document.getElementById('all').onclick = async function () {
   function isLayoutEnabled(name) { return _enabledLayouts.indexOf(name) >= 0; }
   function toggleLayout(name, on) {
     const idx = _enabledLayouts.indexOf(name);
+    if (!on && _enabledLayouts.length === 1) { _syncEnabledLayoutsUI(); notify('Guests need at least one layout. Turn another one on first.'); return; }
     if (on && idx < 0) _enabledLayouts.push(name);
     else if (!on && idx >= 0) _enabledLayouts.splice(idx, 1);
-    // Ensure at least one layout remains enabled
-    if (_enabledLayouts.length === 0) { _enabledLayouts.push('single'); _syncEnabledLayoutsUI(); return; }
     _safeSetItem('hb_enabled_layouts', JSON.stringify(_enabledLayouts));
     applyEnabledLayouts();
   }
@@ -7180,6 +7505,7 @@ document.getElementById('all').onclick = async function () {
         currentCard.classList.remove('selected');
         firstEnabled.classList.add('selected');
         layout = firstEnabled.dataset.layout;
+        _applyActiveLayoutSizes(layout);
       }
     }
     // Adaptive grid columns based on visible card count
@@ -7274,7 +7600,9 @@ document.getElementById('all').onclick = async function () {
     document.querySelectorAll('.cpicker').forEach(root => {
       if (root.dataset.rendered) { _cpickerSync(root); return; }
       root.dataset.rendered = '1';
-      _cpickerBuild(root);
+      const ci = document.getElementById(root.dataset.key + '-color-input'), saved = ci && ci.value;
+      _cpickerBuild(root); // starts on the default color: put the saved one back
+      if (saved) { ci.value = saved; _cpickerSync(root); }
     });
   }
 
@@ -7466,6 +7794,12 @@ document.getElementById('all').onclick = async function () {
     }
   }
 
+  // Show a saved (or default) colour in its picker without applying it again
+  function _cpickerShow(key, hex) {
+    $(key + '-color-input').value = hex;
+    const root = document.querySelector(`.cpicker[data-key="${key}"]`);
+    if (root && root.dataset.color) _cpickerSync(root);
+  }
   function _cpickerSync(root) {
     const ci = document.getElementById((root.dataset.key || '') + '-color-input');
     if (ci && ci.value) _cpickerSet(root, ci.value.toLowerCase(), false);
@@ -7571,28 +7905,44 @@ document.getElementById('all').onclick = async function () {
     if (type==='default') {
       localStorage.removeItem('hb_home_bg_type');
       localStorage.removeItem('hb_home_bg_value');
-      $('home-bg').style.background = 'radial-gradient(ellipse at 60% 10%, #fce8c8 0%, var(--bg) 65%)';
+      applyHomeBg();
+      _cpickerShow('hbg', '#fdf6ee');
     }
   }
   function applyHomeBgColor(hex) {
+    if (!_safeSetItem('hb_home_bg_value', hex)) return;
     _safeSetItem('hb_home_bg_type', 'color');
-    _safeSetItem('hb_home_bg_value', hex);
-    $('home-bg').style.background = hex;
+    applyHomeBg();
   }
   function handleHomeBgImage(input) {
-    const file = input.files[0];
-    if (!file || file.size > 5*1024*1024) { if(file) notify('Image too large (max 5 MB)'); return; }
-    const reader = new FileReader();
-    reader.onload = e => {
-      const url = e.target.result;
-      // _safeSetItem surfaces a clear alert if storage is full so the user knows
-      // the upload didn't actually persist (the visible side-effect still works
-      // for the current session).
+    _readPicture(input.files[0], { max: 2000, mb: 30, type: 'image/jpeg' }, url => {
+      if (!_safeSetItem('hb_home_bg_value', url)) return; // full: the old background stays
       _safeSetItem('hb_home_bg_type', 'image');
-      _safeSetItem('hb_home_bg_value', url);
-      $('home-bg').style.background = `url(${url}) center/cover no-repeat`;
-    };
-    reader.readAsDataURL(file);
+      applyHomeBg();
+    });
+    input.value = '';
+  }
+  // Paints the saved background, and turns the word BOOTH white on a dark one
+  function applyHomeBg() {
+    const type = localStorage.getItem('hb_home_bg_type'), value = localStorage.getItem('hb_home_bg_value');
+    const dark = (r, g, b) => $('home').classList.toggle('on-dark', 0.299 * r + 0.587 * g + 0.114 * b < 120);
+    dark(255, 255, 255);
+    if (type === 'color' && value) {
+      $('home-bg').style.background = value;
+      const c = _hexToRgb(value); dark(c.r, c.g, c.b);
+    } else if (type === 'image' && value) {
+      $('home-bg').style.background = `url(${value}) center/cover no-repeat`;
+      const img = new Image();
+      img.onload = () => {
+        const c = document.createElement('canvas'); c.width = c.height = 1;
+        const x = c.getContext('2d');
+        x.drawImage(img, 0, 0, img.width, img.height / 3, 0, 0, 1, 1); // behind the logo
+        dark(...x.getImageData(0, 0, 1, 1).data);
+      };
+      img.src = value;
+    } else {
+      $('home-bg').style.background = 'radial-gradient(ellipse at 60% 10%, #fce8c8 0%, var(--bg) 65%)';
+    }
   }
 
   /* Home logo customization */
@@ -7608,14 +7958,8 @@ document.getElementById('all').onclick = async function () {
     }
   }
   function handleHomeLogoUpload(input) {
-    const file = input.files[0];
-    if (!file || file.size > 3*1024*1024) { if(file) notify('Logo too large (max 3 MB)'); return; }
-    const reader = new FileReader();
-    reader.onload = e => {
-      _safeSetItem('hb_home_logo', e.target.result);
-      applyHomeLogo(e.target.result);
-    };
-    reader.readAsDataURL(file);
+    _readPicture(input.files[0], { max: 1200, mb: 30 }, url => { if (_safeSetItem('hb_home_logo', url)) applyHomeLogo(url); });
+    input.value = '';
   }
   let _logoScale = 100;
   function applyHomeLogo(dataUrl) {
@@ -7629,6 +7973,9 @@ document.getElementById('all').onclick = async function () {
       wrap.innerHTML = '<span class="logo-hando">PNG</span><span class="logo-booth">Booth</span>';
     }
     wrap.classList.toggle('has-img', !!dataUrl);
+    // The same logo in the corner of every guest screen
+    document.querySelectorAll('.corner-logo, .hlogo-now').forEach(el => { el.innerHTML = dataUrl ? '<img src="' + dataUrl + '" alt="">' : ''; });
+    document.querySelector('#preview .brand-mark').style.display = dataUrl ? 'none' : '';
     _applyLogoScale(); // re-apply scale after rebuilding logo
   }
   function setLogoScale(pct) {
@@ -7674,37 +8021,52 @@ document.getElementById('all').onclick = async function () {
   /* ════════════════════════��══════════════════════════
      CUSTOM EDITOR — stickers & photos on composite
   ═══════════════════════════════════════════════════ */
+  let _openingEditor = false;
   async function openEditor() {
-    const src = await _hdComposite(); // print size, not the quick preview
-    if (!src) { notify('No photo yet.'); return; }
-    if (!$('preview').classList.contains('active')) return; // moved on meanwhile
-    _editorItems = [];
-    _editorDrag = null;
-    _editorSel = -1;
-    _editorPinch = null;
-    const canvas = $('editor-canvas');
-    const img = new Image();
-    img.onload = () => {
+    if (_openingEditor) return;
+    _openingEditor = true;
+    const version = _compositeVersion;
+    try {
+      // The photo without its stickers, at print size: the stickers go on top, still movable
+      const src = _stickers.length ? await buildComposite(null, {}, { ..._compositeJob(), stickers: [] }) : await _hdComposite();
+      if (!src) { notify('No photo yet.'); return; }
+      const img = await loadImg(src);
+      if (!$('preview').classList.contains('active') || version !== _compositeVersion) return; // moved on meanwhile
+      _editorItems = _stickers.map(it => ({ ...it }));
+      _editorUndo = [];
+      _editorDrag = null;
+      _editorSel = -1;
+      _editorPinch = null;
+      const canvas = $('editor-canvas');
       canvas.width = img.width;
       canvas.height = img.height;
       _editorBgImg = img;
       renderEditorStickers();
-      drawEditor();
       showScreen('editor-screen');
+      drawEditor();
       // Pointer events for drag
       canvas.onpointerdown = editorPointerDown;
       canvas.onpointermove = editorPointerMove;
       canvas.onpointerup = editorPointerUp;
+      canvas.onpointercancel = () => { _editorDrag = null; };
       // Touch events for pinch-to-resize (passive:false needed for iOS preventDefault)
       canvas.addEventListener('touchstart', editorTouchStart, { passive: false });
       canvas.addEventListener('touchmove', editorTouchMove, { passive: false });
       canvas.addEventListener('touchend', editorTouchEnd);
-    };
-    img.src = src;
+    } catch (e) {
+      console.warn('[editor]', e);
+      notify('The photo could not be opened. Please try again.');
+    } finally {
+      _openingEditor = false;
+    }
   }
 
   // Back discards the stickers and returns to "Looking good", where the editor opens from
+  const _sameStickers = () => _editorItems.length === _stickers.length && _editorItems.every((it, i) => Object.keys(it).every(k => it[k] === _stickers[i][k]));
+
+  // Back keeps the stickers too: only × or Undo takes one off
   function closeEditor() {
+    if (!_sameStickers()) { _stickers = _editorItems; reRenderComposite(); }
     showScreen('preview');
   }
 
@@ -7728,78 +8090,105 @@ document.getElementById('all').onclick = async function () {
     });
   }
 
+  function _drawSticker(c, it) {
+    c.save();
+    c.translate(it.x + it.w / 2, it.y + it.h / 2);
+    c.rotate(it.rot || 0);
+    if (it.type === 'sticker') {
+      c.font = it.h + 'px serif';
+      c.textBaseline = 'top';
+      c.fillStyle = '#2e1e08';
+      c.fillText(it.emoji, -it.w / 2, -it.h / 2);
+    } else {
+      c.drawImage(it.img, -it.w / 2, -it.h / 2, it.w, it.h);
+    }
+    c.restore();
+  }
+  // Mirror flips every photo inside its own slot; a sticker follows its photo.
+  // One that sits on the line between two photos (Quad) belongs to neither: it stays.
+  function _mirrorSticker(it) {
+    const cols = (LAYOUT_GRID[layout] || { cols: 1 }).cols, cx = it.x + it.w / 2;
+    for (let i = 1; i < cols; i++) {
+      if (Math.abs(cx - (_padL() + i * (CELL_W + GAP) - GAP / 2)) < it.w * 0.2 + GAP / 2) return it;
+    }
+    const col = Math.max(0, Math.min(cols - 1, Math.floor((cx - _padL()) / (CELL_W + GAP))));
+    const left = _padL() + col * (CELL_W + GAP);
+    return { ...it, x: 2 * left + CELL_W - cx - it.w / 2, rot: -(it.rot || 0) };
+  }
+
+  // Photo pixels per screen pixel: buttons and touch areas keep a finger's size
+  // on every layout (on a narrow strip the × was 9 px wide)
+  function _editorPx() {
+    const canvas = $('editor-canvas');
+    return canvas.width / (canvas.getBoundingClientRect().width || canvas.width);
+  }
+  // Where the selected sticker's × sits: its top right corner, kept on the photo
+  function _editorX() {
+    const it = _editorItems[_editorSel];
+    if (!it) return null;
+    const canvas = $('editor-canvas'), r = 14 * _editorPx(), rot = it.rot || 0;
+    const dx = it.w / 2 + r * 0.6, dy = -it.h / 2 - r * 0.6;
+    const inside = (v, max) => Math.max(r, Math.min(max - r, v));
+    return { r, x: inside(it.x + it.w / 2 + dx * Math.cos(rot) - dy * Math.sin(rot), canvas.width),
+                y: inside(it.y + it.h / 2 + dx * Math.sin(rot) + dy * Math.cos(rot), canvas.height) };
+  }
+
   function drawEditor() {
     const canvas = $('editor-canvas');
     const ctx = canvas.getContext('2d');
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     if (_editorBgImg) ctx.drawImage(_editorBgImg, 0, 0);
-    for (let i = 0; i < _editorItems.length; i++) {
-      const item = _editorItems[i];
-      const cx = item.x + item.w/2, cy = item.y + item.h/2;
-      const rot = item.rot || 0;
-      ctx.save();
-      if (rot) {
-        ctx.translate(cx, cy);
-        ctx.rotate(rot);
-        ctx.translate(-cx, -cy);
-      }
-      if (item.type === 'sticker') {
-        ctx.font = item.h + 'px serif';
-        ctx.textBaseline = 'top';
-        ctx.fillText(item.emoji, item.x, item.y);
-      } else if ((item.type === 'photo' || item.type === 'imgsticker') && item.img) {
-        ctx.drawImage(item.img, item.x, item.y, item.w, item.h);
-      }
-      // Draw selection border + X button for selected item
-      if (i === _editorSel) {
-        ctx.strokeStyle = '#c8831c';
-        ctx.lineWidth = Math.max(3, canvas.width * 0.004);
-        ctx.setLineDash([8, 4]);
-        ctx.strokeRect(item.x - 4, item.y - 4, item.w + 8, item.h + 8);
-        ctx.setLineDash([]);
-        // X delete circle
-        const xR = Math.max(20, canvas.width * 0.03);
-        const xX = item.x + item.w + 4;
-        const xY = item.y - 4;
-        ctx.fillStyle = '#e53935';
-        ctx.beginPath(); ctx.arc(xX, xY, xR, 0, Math.PI*2); ctx.fill();
-        ctx.fillStyle = '#fff';
-        ctx.font = 'bold ' + Math.round(xR*1.2) + 'px sans-serif';
-        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText('×', xX, xY + 1);
-      }
-      ctx.restore();
-    }
+    _editorItems.forEach(it => _drawSticker(ctx, it));
+    const x = _editorX();
+    if (!x) return;
+    // Selection border + × button
+    const it = _editorItems[_editorSel], px = _editorPx();
+    ctx.save();
+    ctx.translate(it.x + it.w / 2, it.y + it.h / 2);
+    ctx.rotate(it.rot || 0);
+    ctx.strokeStyle = '#c8831c';
+    ctx.lineWidth = 2 * px;
+    ctx.setLineDash([6 * px, 4 * px]);
+    ctx.strokeRect(-it.w / 2 - 3 * px, -it.h / 2 - 3 * px, it.w + 6 * px, it.h + 6 * px);
+    ctx.restore();
+    ctx.save();
+    ctx.fillStyle = '#d32f2f';
+    ctx.beginPath(); ctx.arc(x.x, x.y, x.r, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5 * px; ctx.lineCap = 'round';
+    const k = x.r * 0.36;
+    ctx.beginPath(); ctx.moveTo(x.x - k, x.y - k); ctx.lineTo(x.x + k, x.y + k); ctx.moveTo(x.x + k, x.y - k); ctx.lineTo(x.x - k, x.y + k); ctx.stroke();
+    ctx.restore();
+  }
+
+  function _editorMark() { _editorUndo.push(_editorItems.map(it => ({ ...it }))); }
+  // Each new sticker takes the next upper corner of a photo (faces are lower and in
+  // the middle); once every corner has one, they go on below the earlier ones
+  function _editorAdd(item) {
+    const canvas = $('editor-canvas'), n = _editorItems.length, slots = layoutGeometry().positions;
+    const slot = slots[Math.floor(n / 2) % slots.length], round = Math.floor(n / (slots.length * 2));
+    const side = n % 2, inset = CELL_W * 0.05 + Math.floor(round / 3) * item.w * 1.05;
+    const put = (v, size, max) => Math.round(Math.max(0, Math.min(max - size, v)));
+    _editorMark();
+    _editorItems.push({ ...item, rot: 0,
+      x: put(side ? slot.x + CELL_W - inset - item.w : slot.x + inset, item.w, canvas.width),
+      y: put(slot.y + CELL_H * 0.06 + (round % 3) * item.h * 1.05, item.h, canvas.height) });
+    _editorSel = _editorItems.length - 1;
+    drawEditor();
   }
 
   function editorAddSticker(emoji) {
     const canvas = $('editor-canvas');
-    const size = Math.round(canvas.width * 0.12);
-    _editorItems.push({
-      type: 'sticker', emoji,
-      x: Math.round(canvas.width/2 - size/2),
-      y: Math.round(canvas.height/2 - size/2),
-      w: size, h: size, rot: 0
-    });
-    _editorSel = _editorItems.length - 1;
-    drawEditor();
+    // 12% of the width is a dot on a narrow strip: use its height there
+    const size = Math.round(Math.max(canvas.width * 0.16, canvas.height * 0.07));
+    _editorAdd({ type: 'sticker', emoji, w: size, h: size });
   }
 
   function editorAddImageSticker(dataUrl) {
     const canvas = $('editor-canvas');
     const img = new Image();
     img.onload = () => {
-      const maxW = Math.round(canvas.width * 0.15);
-      const ratio = img.height / img.width;
-      const w = maxW, h = Math.round(maxW * ratio);
-      _editorItems.push({
-        type: 'imgsticker', img,
-        x: Math.round(canvas.width/2 - w/2),
-        y: Math.round(canvas.height/2 - h/2),
-        w, h, rot: 0
-      });
-      _editorSel = _editorItems.length - 1;
-      drawEditor();
+      const w = Math.round(Math.max(canvas.width * 0.18, canvas.height * 0.08));
+      _editorAdd({ type: 'imgsticker', img, w, h: Math.round(w * img.height / img.width) });
     };
     img.src = dataUrl;
   }
@@ -7816,97 +8205,71 @@ document.getElementById('all').onclick = async function () {
       const img = new Image();
       img.onload = () => {
         const canvas = $('editor-canvas');
-        const maxW = Math.round(canvas.width * 0.3);
-        const ratio = img.height / img.width;
-        const w = maxW, h = Math.round(maxW * ratio);
-        _editorItems.push({
-          type: 'photo', img,
-          x: Math.round(canvas.width/2 - w/2),
-          y: Math.round(canvas.height/2 - h/2),
-          w, h, rot: 0
-        });
-        _editorSel = _editorItems.length - 1;
-        drawEditor();
+        const w = Math.round(canvas.width * 0.3);
+        _editorAdd({ type: 'photo', img, w, h: Math.round(w * img.height / img.width) });
       };
+      img.onerror = () => notify('That file is not a picture.');
       img.src = e.target.result;
     };
     reader.readAsDataURL(file);
     input.value = '';
   }
 
+  // Topmost sticker under the point; small ones still get a finger-sized area
   function _editorHitTest(px, py) {
+    const min = 22 * _editorPx();
     for (let i = _editorItems.length - 1; i >= 0; i--) {
-      const it = _editorItems[i];
-      if (px >= it.x && px <= it.x + it.w && py >= it.y && py <= it.y + it.h) return i;
+      const it = _editorItems[i], rot = -(it.rot || 0);
+      const dx = px - it.x - it.w / 2, dy = py - it.y - it.h / 2;
+      const lx = dx * Math.cos(rot) - dy * Math.sin(rot), ly = dx * Math.sin(rot) + dy * Math.cos(rot);
+      if (Math.abs(lx) <= Math.max(min, it.w / 2) && Math.abs(ly) <= Math.max(min, it.h / 2)) return i;
     }
     return -1;
   }
 
-  function _editorHitX(px, py) {
-    if (_editorSel < 0 || _editorSel >= _editorItems.length) return false;
-    const it = _editorItems[_editorSel];
-    const canvas = $('editor-canvas');
-    const xR = Math.max(20, canvas.width * 0.03);
-    const xX = it.x + it.w + 4;
-    const xY = it.y - 4;
-    // Account for rotation — transform click point into item's local space
-    const rot = it.rot || 0;
-    let lpx = px, lpy = py;
-    if (rot) {
-      const cx = it.x + it.w/2, cy = it.y + it.h/2;
-      const cos = Math.cos(-rot), sin = Math.sin(-rot);
-      const dx = px - cx, dy = py - cy;
-      lpx = cx + dx*cos - dy*sin;
-      lpy = cy + dx*sin + dy*cos;
-    }
-    const dx = lpx - xX, dy = lpy - xY;
-    return (dx*dx + dy*dy) <= (xR+12)*(xR+12);
+  function _editorPoint(e) {
+    const rect = $('editor-canvas').getBoundingClientRect(), px = _editorPx();
+    return { x: (e.clientX - rect.left) * px, y: (e.clientY - rect.top) * px };
   }
 
   function editorPointerDown(e) {
-    const canvas = $('editor-canvas');
-    const rect = canvas.getBoundingClientRect();
-    const scaleX = canvas.width / rect.width;
-    const scaleY = canvas.height / rect.height;
-    const px = (e.clientX - rect.left) * scaleX;
-    const py = (e.clientY - rect.top) * scaleY;
-    // Check X delete button first
-    if (_editorHitX(px, py)) {
-      editorDeleteSelected();
-      return;
-    }
-    // Hit test
-    const hit = _editorHitTest(px, py);
+    if (!e.isPrimary) return; // second finger: a pinch, see editorTouchStart
+    const p = _editorPoint(e), x = _editorX();
+    // × removes when the finger lifts, so a pinch that starts on it doesn't
+    if (x && Math.hypot(p.x - x.x, p.y - x.y) <= 22 * _editorPx()) { _editorDrag = { remove: true, from: p }; return; }
+    const hit = _editorHitTest(p.x, p.y);
+    _editorSel = hit;
     if (hit >= 0) {
-      _editorSel = hit;
-      _editorDrag = { idx: hit, offX: px - _editorItems[hit].x, offY: py - _editorItems[hit].y };
-      canvas.setPointerCapture(e.pointerId);
-    } else {
-      _editorSel = -1;
+      _editorDrag = { idx: hit, from: p, offX: p.x - _editorItems[hit].x, offY: p.y - _editorItems[hit].y };
+      $('editor-canvas').setPointerCapture(e.pointerId);
     }
     drawEditor();
   }
 
   function editorPointerMove(e) {
-    if (!_editorDrag) return;
-    const canvas = $('editor-canvas');
-    const rect = canvas.getBoundingClientRect();
-    const scaleX = canvas.width / rect.width;
-    const scaleY = canvas.height / rect.height;
-    const px = (e.clientX - rect.left) * scaleX;
-    const py = (e.clientY - rect.top) * scaleY;
+    if (!_editorDrag || !e.isPrimary) return;
+    const p = _editorPoint(e), canvas = $('editor-canvas');
+    if (!_editorDrag.moved) {
+      if (Math.hypot(p.x - _editorDrag.from.x, p.y - _editorDrag.from.y) < 4 * _editorPx()) return;
+      if (_editorDrag.remove) { _editorDrag = null; return; }
+      _editorDrag.moved = true;
+      _editorMark();
+    }
     const it = _editorItems[_editorDrag.idx];
-    it.x = px - _editorDrag.offX;
-    it.y = py - _editorDrag.offY;
+    // Its middle stays on the photo, so it can always be picked up again
+    it.x = Math.max(-it.w / 2, Math.min(canvas.width - it.w / 2, p.x - _editorDrag.offX));
+    it.y = Math.max(-it.h / 2, Math.min(canvas.height - it.h / 2, p.y - _editorDrag.offY));
     drawEditor();
   }
 
   function editorPointerUp() {
+    if (_editorDrag && _editorDrag.remove) editorDeleteSelected();
     _editorDrag = null;
   }
 
   function editorDeleteSelected() {
     if (_editorSel < 0 || _editorSel >= _editorItems.length) return;
+    _editorMark();
     _editorItems.splice(_editorSel, 1);
     _editorSel = -1;
     drawEditor();
@@ -7925,26 +8288,21 @@ document.getElementById('all').onclick = async function () {
     if (e.touches.length === 2) {
       e.preventDefault();
       _editorDrag = null;
-      if (_editorSel < 0) {
-        const canvas = $('editor-canvas');
-        const rect = canvas.getBoundingClientRect();
-        const scaleX = canvas.width / rect.width;
-        const scaleY = canvas.height / rect.height;
-        const px = (e.touches[0].clientX - rect.left) * scaleX;
-        const py = (e.touches[0].clientY - rect.top) * scaleY;
-        const hit = _editorHitTest(px, py);
-        if (hit >= 0) { _editorSel = hit; drawEditor(); }
-      }
-      if (_editorSel >= 0) {
-        const it = _editorItems[_editorSel];
-        _editorPinch = {
-          dist: _getTouchDist(e.touches[0], e.touches[1]),
-          angle: _getTouchAngle(e.touches[0], e.touches[1]),
-          origW: it.w,
-          origH: it.h,
-          origRot: it.rot || 0
-        };
-      }
+      // Two fingers go around a sticker: take the one between them
+      const a = _editorPoint(e.touches[0]), b = _editorPoint(e.touches[1]);
+      const hit = [_editorHitTest((a.x + b.x) / 2, (a.y + b.y) / 2), _editorSel, _editorHitTest(a.x, a.y), _editorHitTest(b.x, b.y)].find(i => i >= 0);
+      if (hit === undefined) return;
+      _editorSel = hit;
+      _editorMark();
+      const it = _editorItems[hit];
+      _editorPinch = {
+        dist: _getTouchDist(e.touches[0], e.touches[1]),
+        angle: _getTouchAngle(e.touches[0], e.touches[1]),
+        origW: it.w,
+        origH: it.h,
+        origRot: it.rot || 0
+      };
+      drawEditor();
     }
   }
 
@@ -7953,11 +8311,12 @@ document.getElementById('all').onclick = async function () {
       e.preventDefault();
       const newDist = _getTouchDist(e.touches[0], e.touches[1]);
       const newAngle = _getTouchAngle(e.touches[0], e.touches[1]);
-      const scale = Math.max(0.2, Math.min(5, newDist / _editorPinch.dist));
       const it = _editorItems[_editorSel];
       const cx = it.x + it.w/2, cy = it.y + it.h/2;
-      it.w = Math.max(20, Math.round(_editorPinch.origW * scale));
-      it.h = Math.max(20, Math.round(_editorPinch.origH * scale));
+      const min = 24 * _editorPx() / Math.min(_editorPinch.origW, _editorPinch.origH);
+      const scale = Math.max(Math.min(1, min), Math.min(5, newDist / _editorPinch.dist));
+      it.w = Math.round(_editorPinch.origW * scale);
+      it.h = Math.round(_editorPinch.origH * scale);
       it.x = cx - it.w/2;
       it.y = cy - it.h/2;
       it.rot = _editorPinch.origRot + (newAngle - _editorPinch.angle);
@@ -7970,17 +8329,20 @@ document.getElementById('all').onclick = async function () {
   }
 
   function editorUndo() {
-    if (_editorItems.length === 0) return;
-    _editorItems.pop();
+    if (!_editorUndo.length) return;
+    _editorItems = _editorUndo.pop();
     _editorSel = -1;
     drawEditor();
   }
 
   function editorSave() {
+    // Nothing changed: the same photo, so don't send it again
+    if (_sameStickers()) { continueFlow(); return; }
     // Deselect before saving so selection border doesn't appear in output
     _editorSel = -1;
     drawEditor();
     const canvas = $('editor-canvas');
+    _stickers = _editorItems;
     compositeDataUrl = canvas.toDataURL('image/png');
     _compositeVersion++;
     _renderGen++; // a render still running must not replace it
@@ -7993,16 +8355,11 @@ document.getElementById('all').onclick = async function () {
 
   /* Admin — custom sticker management */
   function handleAdminStickerUpload(input) {
-    const file = input.files[0];
-    if (!file) return;
-    if (file.size > 3 * 1024 * 1024) { notify('Sticker must be under 3 MB.'); input.value = ''; return; }
-    const reader = new FileReader();
-    reader.onload = e => {
-      _customStickers.push(e.target.result);
-      _safeSetItem('hb_custom_stickers', JSON.stringify(_customStickers));
+    _readPicture(input.files[0], { max: 500, mb: 30 }, url => {
+      _customStickers.push(url);
+      if (!_safeSetItem('hb_custom_stickers', JSON.stringify(_customStickers))) _customStickers.pop();
       renderAdminStickerList();
-    };
-    reader.readAsDataURL(file);
+    });
     input.value = '';
   }
 
@@ -8043,6 +8400,7 @@ document.getElementById('all').onclick = async function () {
   }
 
   function removeCustomSticker(idx) {
+    if (!confirm('Delete this sticker?')) return;
     _customStickers.splice(idx, 1);
     _safeSetItem('hb_custom_stickers', JSON.stringify(_customStickers));
     renderAdminStickerList();
@@ -8053,15 +8411,12 @@ document.getElementById('all').onclick = async function () {
 
   function handleVideoOverlayUpload(input) {
     const file = input.files[0];
-    if (!file) return;
-    if (file.size > 3*1024*1024) { notify('File too large (max 3 MB)'); input.value=''; return; }
-    const reader = new FileReader();
-    reader.onload = () => {
-      _videoOverlayUrl = reader.result;
-      _safeSetItem('hb_video_overlay', _videoOverlayUrl);
+    _readPicture(file, { max: Infinity, mb: 3, keep: true }, (url, w, h) => {
+      if (!_safeSetItem('hb_video_overlay', url)) return;
+      _videoOverlayUrl = url;
       renderVideoOverlayPreview();
-    };
-    reader.readAsDataURL(file);
+      if (Math.abs(w / h - vidWidth / vidHeight) > 0.02) notify(`This frame is ${w} × ${h}, but videos are ${vidWidth} × ${vidHeight}, so it will be stretched to fit. The Video template below has the right shape.`);
+    });
     input.value = '';
   }
 
@@ -8085,9 +8440,12 @@ document.getElementById('all').onclick = async function () {
 
   /* ─── Layout size customization ─────────────────── */
   let _activeLayoutTab = 'single';
+  let _customSizeOpen = false; // Custom was tapped: keep its boxes open even while they read 4 × 6
 
   function switchLayoutTab(name) {
+    document.activeElement?.blur(); // a number just typed belongs to the tab it was typed on
     _activeLayoutTab = name;
+    _customSizeOpen = false;
     document.querySelectorAll('.ls-tab').forEach(t => t.classList.toggle('active', t.dataset.lsTab === name));
     // Load that layout's stored sizes into the flat CELL_W/... so sliders + preview match
     const s = _ls(name);
@@ -8114,47 +8472,20 @@ document.getElementById('all').onclick = async function () {
   }
 
   function setPrintSize(w, h) {
-    // Update preset button states
-    ['4x6','3x4','2x6','2x4','1.5x4','custom'].forEach(id => {
-      const btn = $('ps-' + id);
-      if (btn) btn.classList.remove('active');
-    });
-    const customDiv = $('ls-custom-size');
-    if (w === 0 && h === 0) {
-      // Custom — show inputs
-      $('ps-custom').classList.add('active');
-      if (customDiv) customDiv.style.display = '';
-      // Read values from inputs
-      const wIn = parseFloat($('ls-width-in')?.value) || 4;
-      const hIn = parseFloat($('ls-height-in')?.value) || 6;
-      _printW = wIn; _printH = hIn;
-    } else {
-      if (w === 4 && h === 6) $('ps-4x6')?.classList.add('active');
-      else if (w === 3 && h === 4) $('ps-3x4')?.classList.add('active');
-      else if (w === 2 && h === 6) $('ps-2x6')?.classList.add('active');
-      else if (w === 2 && h === 4) $('ps-2x4')?.classList.add('active');
-      else if (w === 1.5 && h === 4) $('ps-1.5x4')?.classList.add('active');
-      if (customDiv) customDiv.style.display = 'none';
-      _printW = w; _printH = h;
-      // Sync custom inputs too
-      const wEl = $('ls-width-in'); if (wEl) wEl.value = w;
-      const hEl = $('ls-height-in'); if (hEl) hEl.value = h;
-    }
-    _computeCellsFromPrint();
-    const targetLayout = _activeLayoutTab || layout;
-    _storeLayoutSizes(targetLayout);
-    if (targetLayout === layout) _applyActiveLayoutSizes(layout);
-    _saveLayoutSizes();
-    _syncLayoutSizeUI();
-    updateTemplateDimLabels();
-    drawLayoutPreview();
+    _customSizeOpen = w === 0 && h === 0; // Custom starts from the current size
+    if (!_customSizeOpen) { _printW = w; _printH = h; }
+    _applyPrintSize();
   }
 
+  // Up to 12 inches a side: an iPad can't draw a picture much bigger than that
   function applyCustomPrintSize() {
-    const w = parseFloat($('ls-width-in')?.value) || 4;
-    const h = parseFloat($('ls-height-in')?.value) || 6;
-    _printW = Math.max(1, Math.min(20, w));
-    _printH = Math.max(1, Math.min(20, h));
+    const inches = (id, now) => Math.max(1, Math.min(12, parseFloat($(id).value) || now));
+    _printW = inches('ls-width-in', _printW);
+    _printH = inches('ls-height-in', _printH);
+    _applyPrintSize();
+  }
+
+  function _applyPrintSize() {
     _computeCellsFromPrint();
     const targetLayout = _activeLayoutTab || layout;
     _storeLayoutSizes(targetLayout);
@@ -8167,32 +8498,13 @@ document.getElementById('all').onclick = async function () {
 
   // Highlight the correct print size preset button
   function _syncPrintSizeUI() {
-    ['4x6','3x4','2x6','2x4','1.5x4','custom'].forEach(id => {
-      const btn = $('ps-' + id);
-      if (btn) btn.classList.remove('active');
-    });
-    const customDiv = $('ls-custom-size');
-    if (_printW === 4 && _printH === 6) {
-      $('ps-4x6')?.classList.add('active');
-      if (customDiv) customDiv.style.display = 'none';
-    } else if (_printW === 3 && _printH === 4) {
-      $('ps-3x4')?.classList.add('active');
-      if (customDiv) customDiv.style.display = 'none';
-    } else if (_printW === 2 && _printH === 6) {
-      $('ps-2x6')?.classList.add('active');
-      if (customDiv) customDiv.style.display = 'none';
-    } else if (_printW === 2 && _printH === 4) {
-      $('ps-2x4')?.classList.add('active');
-      if (customDiv) customDiv.style.display = 'none';
-    } else if (_printW === 1.5 && _printH === 4) {
-      $('ps-1.5x4')?.classList.add('active');
-      if (customDiv) customDiv.style.display = 'none';
-    } else {
-      $('ps-custom')?.classList.add('active');
-      if (customDiv) customDiv.style.display = '';
-    }
-    const wEl = $('ls-width-in'); if (wEl) wEl.value = _printW;
-    const hEl = $('ls-height-in'); if (hEl) hEl.value = _printH;
+    const presets = ['4x6', '3x4', '2x6', '2x4', '1.5x4'];
+    const now = _printW + 'x' + _printH;
+    const active = !_customSizeOpen && presets.includes(now) ? now : 'custom';
+    [...presets, 'custom'].forEach(id => $('ps-' + id)?.classList.toggle('active', id === active));
+    $('ls-custom-size').style.display = active === 'custom' ? '' : 'none';
+    // Never rewrite the box being typed in: "2." became "2", and 2.5 became 20
+    [['ls-width-in', _printW], ['ls-height-in', _printH]].forEach(([id, v]) => { if ($(id) !== document.activeElement) $(id).value = v; });
   }
 
   function updateLayoutSize(prop, val) {
@@ -8205,6 +8517,14 @@ document.getElementById('all').onclick = async function () {
     };
     const r = ranges[prop];
     if (r) val = Math.max(r[0], Math.min(r[1], val));
+    // Each photo keeps 100 px: bigger margins made the page bigger than the paper
+    const g = LAYOUT_GRID[_activeLayoutTab || layout] || { cols: 1, rows: 1 };
+    const w = _printW * PRINT_DPI - 100 * g.cols, h = _printH * PRINT_DPI - 100 * g.rows, gw = (g.cols - 1) * GAP, gh = (g.rows - 1) * GAP;
+    const most = {
+      gap: Math.min((w - _padL() - _padR()) / (g.cols - 1 || 0.01), (h - _padT() - _padB()) / (g.rows - 1 || 0.01)), pad: Math.min(w - gw, h - gh) / 2,
+      padT: h - gh - _padB(), padB: h - gh - _padT(), padL: w - gw - _padR(), padR: w - gw - _padL()
+    };
+    val = Math.max(0, Math.min(val, Math.floor(most[prop] ?? val)));
     if (prop === 'gap') GAP = val;
     else if (prop === 'pad') { PAD = val; PAD_T = PAD_R = PAD_B = PAD_L = null; }
     else if (prop === 'padT') PAD_T = val;
@@ -8234,26 +8554,14 @@ document.getElementById('all').onclick = async function () {
     drawLayoutPreview();
   }
 
+  function _showPadPerSide(on) {
+    $('ls-pad-even').style.display = on ? 'none' : 'block';
+    $('ls-pad-sides').style.display = on ? 'block' : 'none';
+  }
   function togglePadPerSide(on) {
-    const evenDiv = $('ls-pad-even');
-    const sidesDiv = $('ls-pad-sides');
-    if (evenDiv) evenDiv.style.display = on ? 'none' : 'block';
-    if (sidesDiv) sidesDiv.style.display = on ? 'block' : 'none';
-    if (on) {
-      // Initialize all sides from current even value
-      PAD_T = PAD_T == null ? PAD : PAD_T;
-      PAD_R = PAD_R == null ? PAD : PAD_R;
-      PAD_B = PAD_B == null ? PAD : PAD_B;
-      PAD_L = PAD_L == null ? PAD : PAD_L;
-      ['padt','padr','padb','padl'].forEach((k, i) => {
-        const vals = [PAD_T, PAD_R, PAD_B, PAD_L];
-        const el = $('ls-' + k); if (el) el.value = vals[i];
-      });
-    } else {
-      PAD_T = PAD_R = PAD_B = PAD_L = null;
-    }
-    _saveLayoutSizes();
-    drawLayoutPreview();
+    // On: every side starts from the even value. Off: back to the even value.
+    PAD_T = PAD_R = PAD_B = PAD_L = on ? PAD : null;
+    _applyPrintSize();
   }
 
   function nudgeLayout(prop, delta) {
@@ -8271,17 +8579,14 @@ document.getElementById('all').onclick = async function () {
   function resetLayoutSizes() {
     // Reset ONLY the currently-viewed layout to defaults
     const target = _activeLayoutTab || layout;
-    LAYOUT_SIZES[target] = Object.assign({}, LAYOUT_SIZE_DEFAULTS);
-    _printW = 4; _printH = 6; GAP = 16; PAD = 32;
-    PAD_T = PAD_R = PAD_B = PAD_L = null;
-    _computeCellsFromPrint(target);
-    _storeLayoutSizes(target);
-    _syncLayoutSizeUI();
-    _syncPrintSizeUI();
-    _saveLayoutSizes();
-    _updateCropRatio();
-    updateTemplateDimLabels();
-    drawLayoutPreview();
+    askFirst({
+      title: `Reset ${document.querySelector(`.ls-tab[data-ls-tab="${target}"]`).textContent.trim()}?`, text: 'Its print size, margins and gap go back to the original ones.', yes: 'Reset', no: 'Keep mine',
+      onYes: () => {
+        LAYOUT_SIZES[target] = Object.assign({}, LAYOUT_SIZES_FACTORY[target]);
+        switchLayoutTab(target);
+        _applyPrintSize();
+      }
+    });
   }
 
   function drawLayoutPreview() {
@@ -8354,7 +8659,33 @@ document.getElementById('all').onclick = async function () {
   }
 
   // Keep old name as alias for any existing callers
-  function drawLayoutPreviews() { drawLayoutPreview(); }
+  /* Every picture chosen in Admin goes through here: a file that isn't a picture
+     is refused, and a big one is made smaller (this browser keeps about 5 MB of
+     settings in all; one phone photo used to fill it). */
+  function _readPicture(file, { max, mb, type = 'image/png', keep = false }, done) {
+    if (!file) return;
+    if (file.size > mb * 1024 * 1024) { notify(`That picture is too large (max ${mb} MB).`); return; }
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onerror = () => { URL.revokeObjectURL(url); notify('That file is not a picture this booth can use. Try a PNG or JPG.'); };
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const w = img.naturalWidth || 512, h = img.naturalHeight || 512, k = Math.min(1, max / Math.max(w, h));
+      if (keep || (k === 1 && file.size < 300 * 1024)) {
+        const reader = new FileReader();
+        reader.onload = () => done(reader.result, w, h);
+        reader.readAsDataURL(file);
+        return;
+      }
+      const c = document.createElement('canvas');
+      c.width = Math.round(w * k); c.height = Math.round(h * k);
+      const cx = c.getContext('2d');
+      if (type === 'image/jpeg') { cx.fillStyle = '#fdf6ee'; cx.fillRect(0, 0, c.width, c.height); } // see-through parts turned black
+      cx.drawImage(img, 0, 0, c.width, c.height);
+      done(c.toDataURL(type, 0.85), c.width, c.height);
+      _freeCanvas(c);
+    };
+    img.src = url;
+  }
 
   /* FIX (storage-full): _saveLayoutSizes silently swallowed QuotaExceededError,
      so when custom sounds / overlays / stickers filled localStorage the user's
@@ -8362,7 +8693,6 @@ document.getElementById('all').onclick = async function () {
      Now: detect quota failures, free up reclaimable keys (legacy v1 layout
      sizes + sessionStorage backups), retry, and show a one-time clear alert
      telling the user what to delete in admin if it still fails. */
-  let _storageAlertShown = false;
   function _isQuotaError(e) {
     return !!e && (
       e.name === 'QuotaExceededError' ||
@@ -8370,9 +8700,18 @@ document.getElementById('all').onclick = async function () {
       e.code === 22 || e.code === 1014
     );
   }
+  // Admin has no Save button: the word Saved shows next to its title after each change
+  let _savedTimer = null;
+  function _flashSaved() {
+    const el = $('admin-saved');
+    el.textContent = 'Saved';
+    clearTimeout(_savedTimer);
+    _savedTimer = setTimeout(() => { el.textContent = 'Changes save by themselves'; }, 2500);
+  }
   function _safeSetItem(key, value) {
     try {
       localStorage.setItem(key, value);
+      _flashSaved();
       return true;
     } catch (e) {
       if (!_isQuotaError(e)) { console.warn('[storage] setItem failed:', e); return false; }
@@ -8382,24 +8721,21 @@ document.getElementById('all').onclick = async function () {
       try { sessionStorage.removeItem('hb_session_lite'); } catch {}
       try {
         localStorage.setItem(key, value);
+        _flashSaved();
         return true;
       } catch (e2) {
         console.warn('[storage] quota exceeded, save failed for', key);
-        if (!_storageAlertShown) {
-          _storageAlertShown = true;
-          // Defer the alert so it doesn't block the admin UI mid-edit
-          setTimeout(() => {
-            notify(
-              'Storage is full — your latest changes (layout sizes, etc.) won\'t be saved.\n\n' +
-              'To fix: open Admin and remove what you don\'t need:\n' +
-              ' • Custom Sound (set back to Default)\n' +
-              ' • Custom Background Image\n' +
-              ' • Unused Custom Stickers / Overlays\n' +
-              ' • Custom Logo\n\n' +
-              'After clearing space, re-do your latest changes and they will save.'
-            );
-          }, 100);
-        }
+        // Deferred so it doesn't block the admin UI mid-edit
+        setTimeout(() => {
+          notify(
+            'Not saved: this iPad\'s storage for the booth is full.\n\n' +
+            'To fix: open Admin and remove what you don\'t need:\n' +
+            ' • Custom sound\n' +
+            ' • Background image\n' +
+            ' • Stickers and frames you don\'t use\n\n' +
+            'Then make your change again.'
+          );
+        }, 100);
         return false;
       }
     }
@@ -8468,7 +8804,7 @@ document.getElementById('all').onclick = async function () {
     const perSide = s.padT != null || s.padR != null || s.padB != null || s.padL != null;
     const ps = $('ls-pad-per-side');
     if (ps) ps.checked = perSide;
-    togglePadPerSide(perSide);
+    _showPadPerSide(perSide);
     if (perSide) {
       ['padt','padr','padb','padl'].forEach((k, i) => {
         const pvs = [s.padT, s.padR, s.padB, s.padL].map((v, j) => v == null ? s.pad : v);
@@ -8528,9 +8864,10 @@ document.getElementById('all').onclick = async function () {
     // Detect claim flow
     const _claimParams = new URLSearchParams(window.location.search);
     // Video claim: ?video=URL
-    const _claimVideoUrl = _claimParams.get('video');
+    const _ours = v => { try { v = decodeURIComponent(v); } catch {} return v.startsWith(SUPABASE_URL + '/storage/v1/object/public/') ? v : ''; };
+    const _claimVideoUrl = _ours(_claimParams.get('video') || '');
     if (_claimVideoUrl) {
-      const decodedUrl = decodeURIComponent(_claimVideoUrl);
+      const decodedUrl = _claimVideoUrl;
       // Store video URL in hidden input
       const vidInput = document.createElement('input');
       vidInput.type = 'hidden'; vidInput.id = 'claim-video-url';
@@ -8546,22 +8883,32 @@ document.getElementById('all').onclick = async function () {
       return;
     }
     // Photo claim: ?photo=URL
-    const _claimPhotoUrl = _claimParams.get('photo');
-    const _claimGifUrl = _claimParams.get('gif');
+    const _claimPhotoUrl = _ours(_claimParams.get('photo') || '');
+    const _claimGifUrl = _ours(_claimParams.get('gif') || '');
+    if (!_claimPhotoUrl && (_claimParams.has('photo') || _claimParams.has('video'))) { location.replace('save.html'); return; } // says the link doesn't work
     if (_claimPhotoUrl) {
-      const decodedUrl = decodeURIComponent(_claimPhotoUrl);
+      const decodedUrl = _claimPhotoUrl;
       $('claim-photo-url').value = decodedUrl;
       $('claim-img').src = decodedUrl;
       if (_claimGifUrl) {
         const gifInput = document.createElement('input');
         gifInput.type = 'hidden'; gifInput.id = 'claim-gif-url';
-        gifInput.value = decodeURIComponent(_claimGifUrl);
+        gifInput.value = _claimGifUrl;
         $('claim-form').appendChild(gifInput);
       }
       // Init EmailJS for claim screen email sending
       _loadEmailJs();
       showScreen('claim-screen');
       return;
+    }
+    // Two open tabs would both send every file
+    if (window.BroadcastChannel) {
+      const tabs = new BroadcastChannel('pngbooth-tabs');
+      tabs.onmessage = e => {
+        if (e.data === 'hello') tabs.postMessage('here');
+        notify('The booth is open in two tabs on this iPad. Please close one, or Telegram gets everything twice.');
+      };
+      tabs.postMessage('hello');
     }
     // Restore saved countdown duration
     const savedCd = parseInt(localStorage.getItem(LS_COUNTDOWN) || '3');
@@ -8600,10 +8947,7 @@ document.getElementById('all').onclick = async function () {
       if (ci) ci.value = _savedBtnColor;
     }
     // Restore home background
-    const _bgType = localStorage.getItem('hb_home_bg_type');
-    const _bgVal = localStorage.getItem('hb_home_bg_value');
-    if (_bgType === 'color' && _bgVal) $('home-bg').style.background = _bgVal;
-    else if (_bgType === 'image' && _bgVal) $('home-bg').style.background = 'url(' + _bgVal + ') center/cover no-repeat';
+    applyHomeBg();
     // Restore home logo
     const _savedLogo = localStorage.getItem('hb_home_logo');
     if (_savedLogo) applyHomeLogo(_savedLogo);
@@ -8626,7 +8970,7 @@ document.getElementById('all').onclick = async function () {
     // Restore Telegram config
     _restoreTelegramConfig();
     updateTemplateDimLabels();
-    drawLayoutPreviews();
+    drawLayoutPreview();
     // Add custom filter pills to preview screen
     renderPreviewFilterPills();
     // Apply feature toggles (hide edit button if disabled)

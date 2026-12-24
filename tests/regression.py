@@ -8,6 +8,7 @@ to it is logged so the tests can prove nothing goes there.
 Run (static server on :3003 serving this folder):
     python3 -m http.server 3003 &
     python3 tests/regression.py [base_url]
+    python3 tests/regression.py [base_url] 1/4    # one of four parts, to run side by side
 
 Needs: pip install playwright && playwright install chromium
 """
@@ -20,7 +21,9 @@ from playwright.sync_api import sync_playwright
 BASE = sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:3003/'
 FAKE_MEDIA = ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream']
 PORTRAIT, LANDSCAPE = (820, 1180), (1180, 820)
+PART, PARTS = map(int, (sys.argv[2] if len(sys.argv) > 2 else '1/1').split('/'))
 results = []
+_n = 0
 
 
 
@@ -47,7 +50,11 @@ def mp4_ok(data, audio):
 
 
 def scenario(name):
+    global _n
+    _n += 1
+    mine = _n % PARTS == PART % PARTS
     def wrap(fn):
+        if not mine: return fn
         try:
             fn()
         except Exception as e:
@@ -160,6 +167,13 @@ def capture(page):
     page.click('#shutter')
     page.wait_for_function("document.querySelector('.screen.active').id === 'preview'", timeout=40000)
     page.wait_for_function("!!compositeDataUrl", timeout=15000)
+    page.wait_for_timeout(500)  # the booth ignores taps in a screen's first 450 ms
+
+
+def record(page, ms):
+    page.locator('#rec-btn').click(force=True)
+    page.wait_for_function("_mediaRecorder && _mediaRecorder.state === 'recording'", timeout=15000)  # after 3-2-1
+    page.wait_for_timeout(ms)
 
 
 def to_save_screen(page):
@@ -204,10 +218,10 @@ with sync_playwright() as p:
         pg = new_page(b)
         start(pg, 'strip'); capture(pg)
         pg.evaluate("document.querySelectorAll('.retake-thumb')[2].click()")
-        pg.wait_for_function("document.querySelector('.screen.active').id === 'camera'")
-        pg.click('#camera .icon-btn'); pg.wait_for_timeout(400)
+        pg.wait_for_function("document.querySelector('.screen.active').id === 'camera'"); pg.wait_for_timeout(600)
+        pg.click('#camera .icon-btn'); pg.wait_for_timeout(600)
         back = screen(pg)
-        pg.click('#preview .btn-ghost[onclick="retake()"]')  # Retake All
+        pg.click('#preview .btn-ghost[onclick="retake()"]'); pg.click('#ask-yes')  # Retake All
         pg.wait_for_function("document.querySelector('.screen.active').id === 'camera'"); pg.wait_for_timeout(600)
         capture(pg)
         filled = pg.evaluate("photos.filter(Boolean).length + '/' + photos.length")
@@ -220,16 +234,22 @@ with sync_playwright() as p:
         ups = []
         pg = new_page(b, uploads=ups)
         start(pg, 'strip'); capture(pg); to_save_screen(pg)
+        for _ in range(40):  # photo + GIF, guest link + Telegram
+            if len(ups) >= 4: break
+            pg.wait_for_timeout(500)
         first = list(ups)
         for _ in range(2):
-            pg.click('#gif-screen .btn-ghost[onclick="backToPreview()"]'); pg.wait_for_timeout(300)
+            pg.click('#gif-screen .btn-ghost[onclick="backToPreview()"]'); pg.wait_for_timeout(600)
             pg.click('#preview .btn-warm[onclick="continueFlow()"]'); pg.wait_for_timeout(2500)
         after_back = list(ups)
         check('Back/Continue x2 adds no uploads', len(after_back) == len(first), f'{len(first)} -> {len(after_back)}: {after_back}')
-        pg.click('#gif-screen .btn-ghost[onclick="backToPreview()"]'); pg.wait_for_timeout(300)
+        pg.click('#gif-screen .btn-ghost[onclick="backToPreview()"]'); pg.wait_for_timeout(600)
         pg.evaluate("setFilter('bw')"); pg.wait_for_timeout(2500)
         to_save_screen(pg)
-        pg.wait_for_timeout(2500)
+        for _ in range(40):
+            if len(ups) >= len(after_back) + 4: break
+            pg.wait_for_timeout(500)
+        pg.wait_for_timeout(1000)
         added = ups[len(after_back):]
         check('changed filter uploads the new photo + GIF once', len(added) == len(first), f'{added}')
         check('nothing is sent to Google Drive (removed)', not any(u.startswith('drive') for u in ups), str(ups))
@@ -262,7 +282,7 @@ with sync_playwright() as p:
         ratio = pg.evaluate("""(() => { const r = document.querySelector('.cam-crop-guide').getBoundingClientRect();
           return { guide: +(r.width / r.height).toFixed(3), target: +(vidWidth / vidHeight).toFixed(3) }; })()""")
         check('video frame guide matches recording ratio', abs(ratio['guide'] - ratio['target']) < 0.02, json.dumps(ratio))
-        pg.locator('#rec-btn').click(force=True); pg.wait_for_timeout(2000)
+        record(pg, 2000)
         pg.evaluate("document.getElementById('rec-btn').click(); document.getElementById('rec-btn').click();")
         pg.wait_for_function("document.querySelector('.screen.active').id === 'video-preview'", timeout=15000)
         blob1 = pg.evaluate("_recordedBlob && _recordedBlob.size")
@@ -276,7 +296,7 @@ with sync_playwright() as p:
     def _():
         pg = new_page(b)
         start(pg, 'video')
-        pg.locator('#rec-btn').click(force=True); pg.wait_for_timeout(1500)
+        record(pg, 1500)
         pg.click('#camera .icon-btn')
         pg.wait_for_timeout(12000)
         check('X mid-recording: stays home', screen(pg) == 'home', screen(pg))
@@ -305,9 +325,9 @@ with sync_playwright() as p:
         pg.click('#gif-screen .btn-warm[onclick="doGetQR()"]')
         pg.wait_for_function("document.querySelectorAll('#qr-photo canvas, #qr-gif canvas').length === 2", timeout=30000)
         qr = pg.evaluate('window.__qr')
-        prefix = 'https://test.supabase.co/storage/v1/object/public/booth/'
+        save_photo = re.compile(re.escape(BASE.rstrip('/') + '/save.html?t=photo&f=') + r'\d{4}-\d{2}-\d{2}/[0-9a-f-]{36}\.jpg$')
         save_gif = re.compile(re.escape(BASE.rstrip('/') + '/save.html?t=gif&f=') + r'\d{4}-\d{2}-\d{2}/[0-9a-f-]{36}\.mp4$')
-        check('photo QR is the public Supabase file; GIF QR opens the save page for its MP4', len(qr) == 2 and qr[0].startswith(prefix) and qr[0].endswith('.jpg') and save_gif.match(qr[1]), str(qr))
+        check('photo and GIF QR codes open the save page for their Supabase files', len(qr) == 2 and save_photo.match(qr[0]) and save_gif.match(qr[1]), str(qr))
         check('no QR contains a Telegram URL or token', not any('telegram' in u or '/bot' in u for u in qr), str(qr))
         sb = [u for u in ups if u.startswith('supabase')]
         check('one guest-link upload each for photo and GIF', sorted(x.split(':')[2] for x in sb) == ['jpg', 'mp4'], str(sb))
@@ -331,7 +351,7 @@ with sync_playwright() as p:
         pg.set_viewport_size({'width': LANDSCAPE[0], 'height': LANDSCAPE[1]}); pg.wait_for_timeout(400)
         check('QR codes fully on screen (landscape)', all(in_view(pg, sel) for sel in ('#qr-photo', '#qr-gif')))
         pg.set_viewport_size({'width': PORTRAIT[0], 'height': PORTRAIT[1]}); pg.wait_for_timeout(400)
-        pg.click('#thankyou .btn-ghost[onclick="showScreen(\'gif-screen\')"]'); pg.wait_for_timeout(300)  # Back to save screen
+        pg.click('#thankyou .btn-ghost[onclick="showScreen(\'gif-screen\')"]'); pg.wait_for_timeout(600)  # Back to save screen
         pg.click('#gif-screen .btn-warm[onclick="doGetQR()"]'); pg.wait_for_timeout(2500)
         sb2 = [u for u in ups if u.startswith('supabase')]
         check('Get Photo again reuses the same links', len(sb2) == len(sb) and pg.evaluate('window.__qr.slice(-2)') == qr, str(sb2))
@@ -358,7 +378,7 @@ with sync_playwright() as p:
         ups = []
         pg = new_page(b, uploads=ups)
         start(pg, 'video')
-        pg.locator('#rec-btn').click(force=True); pg.wait_for_timeout(2000)
+        record(pg, 2000)
         pg.locator('#rec-btn').click(force=True)
         pg.wait_for_function("document.querySelector('.screen.active').id === 'video-preview'", timeout=15000)
         pg.wait_for_function("window.__qr.length >= 1 && !!document.querySelector('#video-qr canvas')", timeout=30000)
@@ -403,13 +423,13 @@ with sync_playwright() as p:
         pg = new_page(b)
         start(pg, 'strip'); capture(pg); pg.wait_for_timeout(600)
         check('several frames → Frame picker shown', pg.evaluate("getComputedStyle(document.getElementById('frame-section')).display !== 'none'"))
-        pg.evaluate("STOCK_OVERLAYS.forEach((o, i) => o.enabled = i === 1); overlays = []; saveStockEnabled(); showPreviewScreen()"); pg.wait_for_timeout(800)
+        pg.evaluate("STOCK_OVERLAYS.forEach((o, i) => o.enabled = i === 0); overlays = []; saveStockEnabled(); showPreviewScreen()"); pg.wait_for_timeout(800)
         one = pg.evaluate("({ hidden: getComputedStyle(document.getElementById('frame-section')).display === 'none', used: activeOverlay && activeOverlay.id })")
-        check('one frame → used automatically, no picker', one['hidden'] and one['used'] == pg.evaluate("STOCK_OVERLAYS[1].id"), json.dumps(one))
+        check('one frame → used automatically, no picker', one['hidden'] and one['used'] == pg.evaluate("STOCK_OVERLAYS[0].id"), json.dumps(one))
         pg.evaluate("STOCK_OVERLAYS.forEach(o => o.enabled = false); saveStockEnabled(); showPreviewScreen()"); pg.wait_for_timeout(800)
         none = pg.evaluate("({ hidden: getComputedStyle(document.getElementById('frame-section')).display === 'none', used: activeOverlay })")
         check('no frames → Frame section hidden', none['hidden'] and none['used'] is None, json.dumps(none))
-        pg.evaluate("BUILTIN_FILTERS.forEach(f => f.id !== 'none' && setFilterVisible(f.id, false))"); pg.wait_for_timeout(300)
+        pg.evaluate("BUILTIN_FILTERS.forEach(f => f.id !== 'none' && setFilterVisible(f.id, false))"); pg.wait_for_timeout(600)
         check('no filters to choose → Filter section hidden', pg.evaluate("getComputedStyle(document.getElementById('filter-section')).display === 'none'"))
         pg.context.close()
 
@@ -496,7 +516,7 @@ with sync_playwright() as p:
             pg.context.close()
         # Healthy audio is not rebuilt on every tap
         pg = new_page(b)
-        pg.mouse.click(5, 5); pg.wait_for_timeout(300)
+        pg.mouse.click(5, 5); pg.wait_for_timeout(600)
         first = pg.evaluate('_audioCtx')
         pg.evaluate("window.__ctx0 = _audioCtx; 0")
         for _ in range(3):
@@ -509,8 +529,8 @@ with sync_playwright() as p:
         pg = new_page(b)
         start(pg, 'strip'); capture(pg)
         pg.click('#preview-edit-btn'); pg.wait_for_function("document.querySelector('.screen.active').id === 'editor-screen'")
-        pg.evaluate("editorAddSticker('⭐'); 0")
-        pg.click('#editor-screen .home-btn[onclick="closeEditor()"]'); pg.wait_for_timeout(300)
+        pg.evaluate("editorAddSticker('⭐'); 0"); pg.wait_for_timeout(500)  # taps on a new screen count after 0.45 s
+        pg.click('#editor-screen .home-btn[onclick="closeEditor()"]'); pg.wait_for_timeout(600)
         check('Back from Add stickers goes to Looking good', screen(pg) == 'preview', screen(pg))
         pg.context.close()
 
@@ -568,9 +588,10 @@ with sync_playwright() as p:
         pg.evaluate("setEventName('Santos Wedding'); 0")
         start(pg, 'strip'); capture(pg)
         pg.click('#preview .btn-warm[onclick="continueFlow()"]')
-        pg.wait_for_function("document.querySelector('.screen.active').id === 'gif-screen'")
-        pg.click('#gif-screen .btn-warm[onclick="doGetQR()"]'); pg.wait_for_timeout(300)
-        pg.click('#thankyou .btn-warm[onclick="startOver()"]')
+        pg.wait_for_function("document.querySelector('.screen.active').id === 'gif-screen'"); pg.wait_for_timeout(500)
+        pg.click('#gif-screen .btn-warm[onclick="doGetQR()"]'); pg.wait_for_timeout(1700)
+        pg.click('#thankyou .btn-warm[onclick="nextGuest()"]'); pg.wait_for_timeout(200)
+        if pg.is_visible('#ask-yes'): pg.click('#ask-yes')  # a code was still loading
         check('Start over right away: photo and GIF still reach Telegram', wait_tg(pg, ['sendDocument', 'sendAnimation']), str(tg_methods(pg)))
         doc = next(body for m, body in pg.tg_bodies if m == 'sendDocument')
         check('event name on the caption and file name', b'Santos Wedding' in doc and b'filename="Santos-Wedding-' in doc, doc.split(b'name="caption"')[-1].split(b'\r\n--')[0].decode('utf-8', 'replace').strip())
@@ -634,7 +655,7 @@ with sync_playwright() as p:
             dl.click('#all')
         names = sorted(n for n in zipfile.ZipFile(io.BytesIO(open(d.value.path(), 'rb').read())).namelist() if not n.endswith('/'))
         check('Download all gives one ZIP with Photos/ and GIFs/', names == ['Santos-Wedding/GIFs/GIF-001.mp4', 'Santos-Wedding/Photos/Photo-001.jpg'], str(names))
-        pg.evaluate("window.confirm = () => true; startNewEvent(); 0")
+        pg.evaluate("startNewEvent()"); pg.click('#ask-yes')
         check('Start a new event clears the list', pg.evaluate('_event.files.length') == 0 and pg.evaluate('_event.name') == '')
         pg.context.close()
 
@@ -659,7 +680,7 @@ with sync_playwright() as p:
             pg.wait_for_function("!document.getElementById('save').disabled", timeout=15000)
             label = pg.inner_text('#save')
             if device.startswith('iPhone'):
-                pg.click('#save'); pg.wait_for_timeout(300)
+                pg.click('#save'); pg.wait_for_timeout(600)
                 shared = pg.evaluate('window.__shared')
                 check('iPhone: Save to Photos opens the share sheet with the video file', label == 'Save to Photos' and shared and shared[0][:2] == ['PNG-Booth-GIF-2026-12-18.mp4', 'video/mp4'] and shared[0][2] == len(clip), f'{label} {shared}')
             else:
@@ -670,6 +691,408 @@ with sync_playwright() as p:
         pg.goto(BASE.rstrip('/') + '/save.html?t=gif&f=../../secret.mp4')
         check('save page refuses links outside the booth bucket', "doesn’t work" in pg.inner_text('h1') and pg.locator('#save').count() == 0, pg.inner_text('h1'))
         pg.close()
+
+    def asked(pg):
+        return pg.evaluate("document.getElementById('ask-modal').style.display !== 'none' && document.getElementById('ask-title').textContent")
+
+    @scenario('v6.8 — photo, stickers and QR screens fit the iPad, both directions')
+    def _():
+        pg = new_page(b)
+        start(pg, 'strip'); capture(pg)
+        fits = """sel => { const s = document.querySelector('.screen.active'), out = [];
+          for (const e of s.querySelectorAll(sel)) { if (!e.offsetParent) continue; const r = e.getBoundingClientRect();
+            const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+            if (r.top < 0 || r.bottom > innerHeight + 1 || r.left < 0 || r.right > innerWidth + 1 || !(at === e || e.contains(at) || at?.contains(e))) out.push((e.id || e.textContent.trim() || e.className).slice(0, 20)); }
+          if (s.scrollHeight > s.clientHeight + 1) out.push('scrolls ' + (s.scrollHeight - s.clientHeight)); return out; }"""
+        sizes = [(820, 1180), (1180, 820), (744, 1133), (1133, 744), (1032, 1376), (1376, 1032), (1024, 768)]
+        def every(sel):
+            bad = {}
+            for w, h in sizes:
+                pg.set_viewport_size({'width': w, 'height': h}); pg.wait_for_timeout(250)
+                miss = pg.evaluate(fits, sel)
+                if miss: bad[f'{w}x{h}'] = miss
+            return bad
+        bad = every('.fpill:nth-child(-n+4), .retake-thumb, #retake-hint, #preview-edit-btn, #preview-mirror-btn, .btn-warm, .btn-ghost, #composite-img')
+        check('Looking good: photo, filters, retake photos and buttons on one screen', not bad, json.dumps(bad))
+        keep, sizes = sizes, [(1180, 820), (1133, 744), (1376, 1032), (1024, 768), (1024, 690)]
+        bad = every('.fpill, .ov-item'); sizes = keep
+        check('sideways, every filter and frame shows, also with Safari’s bars', not bad, json.dumps(bad))
+        pg.click('#preview-edit-btn'); pg.wait_for_function("document.querySelector('.screen.active').id === 'editor-screen'")
+        bad = every('#editor-canvas, .sticker-btn, .btn-warm, .btn-ghost')
+        check('Add stickers: photo, every sticker, Undo and Save on one screen', not bad, json.dumps(bad))
+        pg.click('#editor-screen .btn-warm'); pg.wait_for_function("document.querySelector('.screen.active').id === 'gif-screen'"); pg.wait_for_timeout(600)
+        pg.click('#get-photos-btn'); pg.wait_for_function("document.querySelectorAll('#thankyou canvas').length >= 2", timeout=30000)
+        bad = every('#qr-photo, #qr-gif, .btn-warm, .btn-ghost, #ty-img')
+        check('QR screen: both codes and the buttons on one screen', not bad, json.dumps(bad))
+        pg.context.close()
+
+    @scenario('v6.8 — nothing throws the photos away without asking')
+    def _():
+        pg = new_page(b)
+        start(pg, 'strip'); capture(pg)
+        pg.click('#preview .home-btn'); q1 = asked(pg); pg.click('#ask-no'); pg.wait_for_timeout(600)
+        kept = pg.evaluate("photos.filter(Boolean).length") == 3 and screen(pg) == 'preview'
+        pg.click('#preview .btn-ghost[onclick="retake()"]'); q2 = asked(pg); pg.click('#ask-no')
+        check('house icon and Retake all ask first, and No keeps the photos', q1 and q2 and kept and screen(pg) == 'preview', f'{q1} / {q2}')
+        # The second tap of a double tap on the answer lands on the screen behind it
+        pg.wait_for_timeout(500); pg.evaluate("retake()"); pg.wait_for_timeout(200); f = pg.evaluate("activeFilter")
+        pg.evaluate("document.getElementById('ask-no').click(); document.querySelectorAll('.fpill')[3].click()"); pg.wait_for_timeout(200)
+        same = pg.evaluate("activeFilter") == f; pg.wait_for_timeout(500); pg.evaluate("document.querySelectorAll('.fpill')[3].click()")
+        check('double tap on an answer does not press what is behind it', same and pg.evaluate("activeFilter") != f, f'{f} {same}')
+        # Retake all with a camera that fails: the photos are still there
+        pg.evaluate("window.__gum = navigator.mediaDevices.getUserMedia; stopStream(); navigator.mediaDevices.getUserMedia = () => Promise.reject(Object.assign(new Error('busy'), { name: 'NotReadableError' })); 0")
+        pg.click('#preview .btn-ghost[onclick="retake()"]'); pg.click('#ask-yes'); pg.wait_for_timeout(2500)
+        check('Retake all with a failing camera keeps the photos', pg.evaluate("photos.filter(Boolean).length") == 3 and screen(pg) == 'preview', screen(pg))
+        free = pg.evaluate("(() => { const c = document.querySelector('#preview .btn-warm[onclick=\"continueFlow()\"]'), r = c.getBoundingClientRect(); return document.getElementById('toast').classList.contains('show') && c.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); })()")
+        check('the camera message does not cover Continue', free)
+        # Continue while the camera is still opening for Retake all
+        pg.evaluate("navigator.mediaDevices.getUserMedia = c => new Promise(r => { window.__open = r; }).then(() => window.__gum.call(navigator.mediaDevices, c)); 0")
+        pg.click('#preview .btn-ghost[onclick="retake()"]'); pg.click('#ask-yes'); pg.wait_for_timeout(500); pg.evaluate("document.querySelector('#preview .btn-warm[onclick=\"continueFlow()\"]').click()"); pg.wait_for_timeout(300); a = screen(pg); pg.evaluate("__open(); 0")
+        pg.wait_for_function("document.querySelector('.screen.active').id === 'camera'"); pg.wait_for_timeout(700)
+        check('Continue while the camera opens does nothing; the new photos can be taken', a == 'preview' and screen(pg) == 'camera', f'{a} {screen(pg)}')
+        capture(pg)
+        # Start over while the code is still loading: the guest would leave with nothing
+        pg.evaluate("window.__put = _sbPut; _sbPut = () => new Promise(() => {}); 0")
+        to_save_screen(pg); pg.evaluate("document.getElementById('get-photos-btn').click()"); pg.wait_for_function("document.querySelector('.screen.active').id === 'thankyou'"); pg.wait_for_timeout(1700)
+        pg.click('#thankyou .btn-warm'); q = asked(pg); hint = pg.evaluate("[...document.querySelectorAll('#thankyou .qr-cap')].map(e => getComputedStyle(e).visibility)"); pg.click('#ask-no'); pg.wait_for_timeout(600)
+        check('Start over asks while the code is still loading', q == 'Leave without the code?' and screen(pg) == 'thankyou' and set(hint) == {'hidden'}, f'{q} {hint}')
+        pg.evaluate("_sbPut = window.__put; 0"); pg.click('#thankyou .btn-ghost'); pg.wait_for_timeout(700)
+        # A double tap on Get my photos must not land on Start over
+        box = pg.locator('#get-photos-btn').bounding_box()
+        x, y = box['x'] + box['width'] / 2, box['y'] + box['height'] / 2
+        pg.mouse.click(x, y); pg.wait_for_timeout(400); pg.mouse.click(x, y); pg.wait_for_timeout(500)
+        check('double tap on Get my photos stays on the QR codes', screen(pg) == 'thankyou' and pg.evaluate("photos.length") == 3, screen(pg))
+        # Walked away: asks, then goes back by itself
+        pg.evaluate("_lastTouch = Date.now() - IDLE_MS - 1"); pg.wait_for_timeout(5600)
+        q = asked(pg)
+        pg.click('#ask-no'); pg.wait_for_timeout(200); stayed = screen(pg)
+        pg.evaluate("_lastTouch = Date.now() - IDLE_MS - 1"); pg.wait_for_timeout(5600); pg.click('#ask-yes'); pg.wait_for_timeout(500)
+        check('nobody there for 2 minutes: asks, then clears for the next guest', q == 'Still there?' and stayed == 'thankyou' and screen(pg) == 'home', f'{q} {stayed} {screen(pg)}')
+        pg.context.close()
+
+    @scenario('v6.8 — a guest walks away in the middle: the photos still reach the archive')
+    def _():
+        pg = new_page(b); sent = lambda: [m for m, _ in pg.tg_bodies if m != 'getFile']
+        for where in ('question', 'stickers', 'retake'):
+            start(pg, 'strip'); capture(pg); n = len(sent())
+            if where == 'question': pg.click('#preview .home-btn'); pg.wait_for_timeout(200)
+            if where == 'stickers': pg.click('#preview-edit-btn'); pg.wait_for_function("document.querySelector('.screen.active').id === 'editor-screen'"); pg.evaluate("editorAddSticker('⭐')")
+            if where == 'retake': pg.locator('.retake-thumb').nth(1).click(); pg.wait_for_function("document.querySelector('.screen.active').id === 'camera'"); pg.wait_for_timeout(600)
+            pg.evaluate("_lastTouch = Date.now() - IDLE_MS - 1"); pg.wait_for_timeout(5600); q = pg.inner_text('#ask-title'); pg.click('#ask-yes')
+            try: pg.wait_for_function("document.querySelector('.screen.active').id === 'home'", timeout=15000)
+            except Exception: pass
+            for _ in range(60):
+                if len(sent()) >= n + 2: break
+                pg.wait_for_timeout(250)
+            check(f'walked away ({where}): back to the start, photo and GIF archived', q == 'Still there?' and screen(pg) == 'home' and len(sent()) == n + 2, f'{q} {screen(pg)} {sent()[n:]}')
+        pg.context.close()
+
+    @scenario('v6.8 — double tap on a photo to retake keeps the camera on')
+    def _():
+        pg = new_page(b)
+        start(pg, 'strip'); capture(pg)
+        pg.evaluate("stopStream(); const t = document.querySelectorAll('.retake-thumb')[1]; t.click(); t.click(); 0")
+        pg.wait_for_function("document.querySelector('.screen.active').id === 'camera'"); pg.wait_for_timeout(1500)
+        live = pg.evaluate("!!stream && stream.getVideoTracks()[0].readyState")
+        check('double tap on a retake photo: camera is live', live == 'live', str(live))
+        pg.context.close()
+
+    @scenario('v6.8 — stickers: own places, survive a new look, Undo, Mirror')
+    def _():
+        ups = []
+        pg = new_page(b, uploads=ups)
+        start(pg, 'strip'); capture(pg)
+        edit = "document.querySelector('.screen.active').id === 'editor-screen'"
+        pg.click('#preview-edit-btn'); pg.wait_for_function(edit); pg.wait_for_timeout(600)
+        for i in range(3): pg.locator('#sticker-bar .sticker-btn').nth(i).click()
+        spots = pg.evaluate("_editorItems.map(i => Math.round(i.x) + ',' + Math.round(i.y))")
+        check('three stickers land in three places', len(set(spots)) == 3, str(spots))
+        clash = pg.evaluate("""() => { const l = layout, it = _editorItems, un = _editorUndo; const out = {};
+          for (const name of ['single', 'double', 'strip', 'mini', 'strip4', 'quad']) { layout = name; _applyActiveLayoutSizes(name); _editorItems = []; const g = layoutGeometry();
+            const c = $('editor-canvas'); c.width = g.cw; c.height = g.ch; for (let i = 0; i < 6; i++) editorAddSticker('❤️');
+            const over = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h, all = _editorItems;
+            out[name] = all.some((a, i) => all.some((b, j) => j > i && over(a, b))) || all[0].y + all[0].h > g.positions[0].y + CELL_H * 0.45; }
+          layout = l; _applyActiveLayoutSizes(l); _editorItems = it; _editorUndo = un; openEditorAgain(); return out; }""".replace('openEditorAgain();', "{ const g = layoutGeometry(); $('editor-canvas').width = g.cw; $('editor-canvas').height = g.ch; } _editorSel = 2; drawEditor();"))
+        check('new stickers start in the upper corners of the photos, six never overlap', not any(clash.values()), json.dumps(clash))
+        pg.evaluate("""() => { const c = document.getElementById('editor-canvas'), k = c.getBoundingClientRect().width / c.width, r = c.getBoundingClientRect();
+          _editorSel = 1; drawEditor(); const x = _editorX(_editorItems[1]); window.__x = [r.left + x.x * k, r.top + x.y * k]; }""")
+        x = pg.evaluate("window.__x")
+        pg.mouse.click(*x); gone = pg.evaluate("_editorItems.length")
+        pg.click('#editor-screen .btn-ghost'); back = pg.evaluate("_editorItems.map(i => Math.round(i.x) + ',' + Math.round(i.y))")
+        check('× removes one, Undo brings that one back', gone == 2 and back == spots, f'{gone} {back}')
+        pg.click('#editor-screen .btn-warm'); pg.wait_for_function("document.querySelector('.screen.active').id === 'gif-screen'"); pg.wait_for_timeout(600)
+        pg.click('#gif-screen .btn-ghost[onclick="backToPreview()"]'); pg.wait_for_timeout(600)
+        red = """async () => { await _hdComposite(); const i = await loadImg(await _hdComposite()), c = document.createElement('canvas'); c.width = i.width; c.height = i.height;
+          const x = c.getContext('2d'); x.drawImage(i, 0, 0); const s = _stickers[0], d = x.getImageData(s.x + s.w / 2 - 4, s.y + s.h * 0.45, 8, 8).data; return [d[0], d[1], d[2]]; }"""
+        before = pg.evaluate(red)
+        pg.evaluate("setFilter('bw')"); pg.wait_for_timeout(2000); after = pg.evaluate(red)
+        check('stickers survive a filter change, in full color', before == after and after[0] > 150 and after[1] < 90, f'{before} {after}')
+        pos = pg.evaluate("_stickers[1].x"); pg.click('#preview-mirror-btn'); pg.wait_for_timeout(1500)
+        moved = pg.evaluate("_stickers[1].x"); pg.click('#preview-mirror-btn'); pg.wait_for_timeout(1500)
+        check('Mirror takes the stickers along', abs(moved - pos) > 5 and abs(pg.evaluate("_stickers[1].x") - pos) < 1, f'{pos} {moved}')
+        shown = pg.evaluate("document.querySelector('.ov-item-thumb').style.background.includes(photos[0].slice(-60))")
+        quad = pg.evaluate("""() => { const l = layout; layout = 'quad'; _applyActiveLayoutSizes(layout); const w = layoutGeometry(), g = _padL() + CELL_W + GAP / 2, at = x => { const m = _mirrorSticker({ x: x - 40, y: 0, w: 80, h: 80 }); return Math.round(m.x + 40); };
+          const r = [Math.round(g), at(g), at(_padL() + 100), at(at(_padL() + 100)), Math.round(_padL() + 100), Math.round(_padL() + CELL_W - 100)]; layout = l; _applyActiveLayoutSizes(l); return r; }""")
+        check('Mirror: frame buttons show the turned photo; in Quad a sticker in the middle stays, one on a face goes with it', shown and quad[0] == quad[1] and quad[2] == quad[5] and quad[3] == quad[4], f'{shown} {quad}')
+        pg.click('#preview-edit-btn'); pg.wait_for_function(edit); pg.wait_for_timeout(600)
+        check('opening the editor again: the stickers can still be moved', pg.evaluate("_editorItems.length") == 3)
+        n = pg.evaluate("_compositeVersion"); pg.locator('#sticker-bar .sticker-btn').nth(3).click(); pg.click('#editor-screen .home-btn >> nth=0'); pg.wait_for_timeout(1500)
+        check('Back from the stickers keeps a new sticker, on the photo too', screen(pg) == 'preview' and pg.evaluate("_stickers.length") == 4 and pg.evaluate("_compositeVersion") > n)
+        pg.click('#preview-edit-btn'); pg.wait_for_function(edit); pg.wait_for_timeout(600)
+        n = pg.evaluate("_compositeVersion"); pg.click('#editor-screen .btn-warm'); pg.wait_for_timeout(800)
+        check('Save with nothing changed makes no new photo', pg.evaluate("_compositeVersion") == n)
+        pg.context.close()
+        pg = new_page(b); start(pg, 'strip'); capture(pg)
+        check('a new guest starts without stickers; the Polaroid frame is only for Solo',
+              pg.evaluate("_stickers.length") == 0 and not pg.evaluate("[...document.querySelectorAll('#preview .ov-item-label')].some(e => e.offsetParent && e.textContent === 'Polaroid')"))
+        pg.context.close()
+
+    @scenario('v6.8 — a recording with sound but no picture never gets a QR code')
+    def _():
+        pg = new_page(b)
+        # The recorder gets the sound only, as when an iPad can't keep up
+        pg.evaluate("{ const M = MediaRecorder; window.MediaRecorder = class extends M { constructor(s, o) { super(new MediaStream(s.getAudioTracks()), o); } }; } 0")
+        start(pg, 'video')
+        pg.locator('#rec-btn').click(force=True); pg.wait_for_function("_mediaRecorder && _mediaRecorder.state === 'recording'", timeout=15000); pg.wait_for_timeout(1500)
+        size = pg.evaluate("new Promise(r => { _mediaRecorder.addEventListener('dataavailable', e => r(e.data.size)); stopRecording(); })")
+        pg.wait_for_function("document.querySelector('.screen.active').id !== 'camera'", timeout=20000); pg.wait_for_timeout(300)
+        said = pg.inner_text('#toast')
+        check('no picture in the video: asks to record again, shows no code', size > 0 and screen(pg) == 'home' and 'without a picture' in said and not pg.evaluate("_recordedBlobUrl"), f'{size} bytes | {screen(pg)} | {said}')
+        pg.context.close()
+
+    @scenario('v6.8 — video: 3-2-1 first, stops when you leave, right size after turning the iPad')
+    def _():
+        pg = new_page(b)
+        start(pg, 'video')
+        pg.locator('#rec-btn').click(force=True); pg.wait_for_timeout(900)
+        st = pg.evaluate("[document.getElementById('countdown').classList.contains('show'), _mediaRecorder ? _mediaRecorder.state : 'none']")
+        check('a countdown shows before recording starts', st[0] and st[1] != 'recording', str(st))
+        pg.wait_for_function("_mediaRecorder && _mediaRecorder.state === 'recording'", timeout=15000)
+        pg.set_viewport_size({'width': 1180, 'height': 820}); pg.wait_for_timeout(700)
+        box = pg.evaluate("(() => { const r = document.getElementById('video').getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; })()")
+        check('turning the iPad fits the video view again', box == [1180, 664], str(box))
+        pg.wait_for_timeout(1200); pg.evaluate("document.getElementById('rec-btn').click()")
+        pg.wait_for_function("document.querySelector('.screen.active').id === 'video-preview'", timeout=15000); pg.wait_for_timeout(1500)
+        playing = not pg.evaluate("document.getElementById('vid-playback').paused")
+        pg.wait_for_function("document.querySelector('#video-qr canvas, #video-qr img')")
+        v = pg.evaluate("(() => { const r = document.getElementById('vid-panel').getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; })()")
+        check('sideways, the finished video has no black bars', v[0] > 550 and abs(v[0] / v[1] - 16 / 9) < 0.02, str(v))
+        pg.click('#video-preview .btn-warm'); pg.wait_for_timeout(600)
+        check('Start over stops the video', playing and pg.evaluate("document.getElementById('vid-playback').paused") and not pg.evaluate("document.getElementById('vid-playback').getAttribute('src')"), f'was playing: {playing}')
+        pg.context.close()
+
+    @scenario('v6.8 — a slow video upload never shows on the next guest’s screen')
+    def _():
+        pg = new_page(b)
+        r = pg.evaluate("""async () => {
+          const wait = {}; _sbVideoLink = () => { const b = _recordedBlob; return new Promise(ok => wait[b.size] = () => ok('https://test/' + b.size)); };
+          const one = new Blob(['1']), two = new Blob(['22']);
+          _recordedBlob = one; _renderVideoQR(); _recordedBlob = two; _renderVideoQR();
+          await new Promise(r => setTimeout(r, 50)); wait[1](); await new Promise(r => setTimeout(r, 100)); const early = window.__qr.slice();
+          wait[2](); await new Promise(r => setTimeout(r, 100)); return [early, window.__qr]; }""")
+        check('guest 1’s video QR is not drawn for guest 2', r[0] == [] and len(r[1]) == 1 and r[1][0].endswith('2'), str(r))
+        pg.context.close()
+
+    @scenario('v6.8 — custom sound: bad files refused, long ones capped, X stops it')
+    def _():
+        import io, struct, wave
+        def tone(secs):
+            buf = io.BytesIO(); w = wave.open(buf, 'wb'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(8000)
+            w.writeframes(struct.pack('<h', 5000) * int(8000 * secs)); w.close(); return buf.getvalue()
+        pg = new_page(b); pg.mouse.click(5, 5); pg.wait_for_timeout(300)
+        toast = lambda: pg.evaluate("document.getElementById('toast').textContent")
+        up = lambda name, data: (pg.set_input_files('#snd-upload input[type=file]', {'name': name, 'mimeType': 'audio/wav', 'buffer': data}), pg.wait_for_timeout(1200))
+        up('ok.wav', tone(1)); good = pg.evaluate("localStorage.getItem('hb_sound_custom')")
+        up('bad.wav', b'not a sound at all')
+        check('a file that can’t be played is refused and the old sound stays', 'can’t be played' in toast() and good and pg.evaluate("localStorage.getItem('hb_sound_custom')") == good and pg.evaluate("!!_customSoundBuffer"), toast()[:60])
+        up('long.wav', tone(14))
+        check('a 14 second sound: says only the first 10 play', 'first 10' in toast(), toast()[:80])
+        start(pg, 'strip'); pg.click('#shutter')
+        pg.wait_for_function("!!_customSoundSource", timeout=15000); pg.wait_for_timeout(1200)
+        seen = pg.evaluate("[document.getElementById('cd-label').textContent, getComputedStyle(document.getElementById('cd-num')).opacity]")
+        pg.click('#camera .icon-btn'); pg.wait_for_timeout(500)
+        check('while it plays the screen says Smile!, and X stops it', 'Smile' in seen[0] and pg.evaluate("_customSoundSource") is None and screen(pg) == 'home', str(seen))
+        # X while the long sound plays before a video: the next guest can record right away
+        start(pg, 'video'); pg.evaluate("document.getElementById('rec-btn').click()"); pg.wait_for_function("document.getElementById('cd-label').textContent === 'Smile!'", timeout=15000)
+        pg.click('#camera .icon-btn'); pg.wait_for_timeout(600)
+        start(pg, 'video'); pg.evaluate("document.getElementById('rec-btn').click()"); pg.wait_for_timeout(400)
+        first = pg.evaluate("document.getElementById('countdown').classList.contains('show')")
+        pg.wait_for_function("document.getElementById('cd-label').textContent === 'Smile!'", timeout=15000)
+        check('X during a long sound does not block the next guest’s Record button', first and pg.evaluate("_recCounting"), str(first))
+        pg.click('#camera .icon-btn'); pg.wait_for_timeout(600)
+        pg.evaluate("removeCustomSound()")
+        check('Remove this sound deletes it', pg.evaluate("localStorage.getItem('hb_sound_custom')") is None and pg.evaluate("_soundPreset") == 'default')
+        pg.context.close()
+
+    @scenario('v6.8 — print sizes: each layout keeps its own, one layout always stays on')
+    def _():
+        pg = new_page(b)
+        r = pg.evaluate("""() => {
+          adminTab('print'); switchLayoutTab('quad'); setPrintSize(3, 4); const quad = [_printW, _printH]; switchLayoutTab('strip'); const strip = [_printW, _printH];
+          setPrintSize(0, 0); document.getElementById('ls-width-in').value = '40'; document.getElementById('ls-height-in').value = '5'; applyCustomPrintSize();
+          return { quad, strip, custom: [_printW, _printH] }; }""")
+        check('changing Quad leaves Strip 3 alone; sizes stop at 12 inches', r['quad'] == [3, 4] and r['strip'] != [3, 4] and r['custom'] == [12, 5], json.dumps(r))
+        n = pg.evaluate("(() => { ALL_LAYOUTS.forEach(l => toggleLayout(l, false)); return _enabledLayouts.length; })()")
+        check('the last layout can’t be switched off', n == 1, str(n))
+        pg.context.close()
+
+    @scenario('v6.8 — Admin look: exact button color, readable words, logo on every guest screen')
+    def _():
+        pg = new_page(b)
+        r = pg.evaluate("""() => { const c = document.createElement('canvas'); c.width = 300; c.height = 100; c.getContext('2d').fillRect(0, 0, 300, 100);
+          applyHomeLogo(c.toDataURL()); const css = () => { const s = getComputedStyle(document.querySelector('.start-btn')); return [s.backgroundColor, s.color]; };
+          applyButtonColor('#FFEB3B'); const yellow = css(); applyButtonColor('#1A237E'); const navy = css();
+          localStorage.setItem('hb_home_bg_type', 'color'); localStorage.setItem('hb_home_bg_value', '#101020'); applyHomeBg();
+          return { yellow, navy, logos: document.querySelectorAll('.corner-logo img').length, dark: document.getElementById('home').classList.contains('on-dark') }; }""")
+        logo = pg.evaluate("""() => { applyButtonColor('#FFFFFF'); const c = _hexToRgb(getComputedStyle(document.documentElement).getPropertyValue('--brand').trim()); localStorage.setItem('hb_btn_color', '#673ab7'); return c.r; }""")
+        pg.reload(); pg.wait_for_timeout(700)
+        pg.evaluate("renderAdminPanel()"); pg.wait_for_timeout(300); boxes = pg.input_value('.cpicker[data-key=hbtn] .cpicker-hex')
+        px = pg.evaluate("""async () => { const c = document.createElement('canvas'); c.width = 2200; c.height = 2200; c.getContext('2d').fillRect(0, 0, 2200, 300);
+          const file = new File([await new Promise(r => c.toBlob(r, 'image/png'))], 'a.png', { type: 'image/png' });
+          const url = await new Promise(r => _readPicture(file, { max: 2000, mb: 30, type: 'image/jpeg' }, r)); const img = new Image(); img.src = url; await img.decode();
+          const x = document.createElement('canvas').getContext('2d'); x.drawImage(img, 0, -1000); return [...x.getImageData(5, 5, 1, 1).data]; }""")
+        said = pg.evaluate("""async () => { const say = window.notify; let said = ''; notify = m => { said = m; }; const dt = new DataTransfer(); dt.items.add(new File(['%PDF-1.4'], 'a.png', { type: 'image/png' }));
+          const i = document.createElement('input'); i.type = 'file'; i.files = dt.files; filterFromPhoto(i); await new Promise(r => setTimeout(r, 500)); notify = say; return [said, document.getElementById('cf-editor').style.display]; }""")
+        check('From photo: a file that is no picture gets a message, not an editor', 'not a picture' in said[0] and said[1] != 'block', str(said))
+        wide = pg.evaluate("(() => { const out = {}; for (const n of ['strip', 'mini', 'quad']) { switchLayoutTab(n); for (const [k, v] of [['pad', 400], ['gap', 50], ['padL', 500], ['padT', 500]]) updateLayoutSize(k, v); layout = n; _applyActiveLayoutSizes(n); const g = layoutGeometry(); out[n] = [g.cw, g.ch, Math.round(_printW * PRINT_DPI), Math.round(_printH * PRINT_DPI), CELL_W, CELL_H]; } return out; })()")
+        pg.evaluate("switchLayoutTab('strip'); resetLayoutSizes()"); q = pg.evaluate("document.getElementById('ask-title').textContent"); pg.evaluate("document.getElementById('ask-no').click()"); no = pg.evaluate("PAD_L")
+        pg.evaluate("resetLayoutSizes(); document.getElementById('ask-yes').click()"); yes = pg.evaluate("PAD_L")
+        check('Reset asks first, and No keeps the margins', q == 'Reset Strip 3?' and no and not yes, f'{q} {no} {yes}')
+        check('the widest margins never make the page bigger than the paper', all(abs(v[0] - v[2]) <= 2 and abs(v[1] - v[3]) <= 2 and v[4] >= 100 and v[5] >= 100 for v in wide.values()), json.dumps(wide))
+        check('a see-through background picture stays light, not black', px[0] > 240 and px[1] > 235, str(px))
+        check('a white button color keeps the logo letters visible; Admin opens on the saved color', logo < 190 and boxes == '#673AB7', f'{logo} {boxes}')
+        check('button color is the exact color picked, words stay readable', r['yellow'] == ['rgb(255, 235, 59)', 'rgb(29, 18, 4)'] and r['navy'] == ['rgb(26, 35, 126)', 'rgb(255, 255, 255)'], json.dumps(r))
+        check('logo in the corner of the guest screens; light words on a dark home', r['logos'] >= 5 and r['dark'], json.dumps(r))
+        full = pg.evaluate("""async () => { const set = Storage.prototype.setItem; Storage.prototype.setItem = function (k) { if (k === LS_KEY) throw new DOMException('full', 'QuotaExceededError'); return set.apply(this, arguments); };
+          const ok = saveOverlays(); Storage.prototype.setItem = set; await new Promise(r => setTimeout(r, 300)); return [ok, document.getElementById('toast').textContent]; }""")
+        check('storage full: a frame that was not saved is not shown as saved', full[0] is False and 'full' in full[1].lower(), str(full)[:120])
+        pg.context.close()
+
+    @scenario('v6.8 — two events never mix')
+    def _():
+        pg = new_page(b)
+        pg.evaluate("setEventName('Santos Wedding'); _eventAdd({ kind: 'photo', event: _event.started }, 'https://test/1.jpg')"); pg.wait_for_timeout(300)
+        pg.evaluate("_eventNameWas = 'Santos Wedding'; setEventName('Cruz Debut'); eventNameTyped()")
+        q = asked(pg); pg.click('#ask-yes'); pg.wait_for_function("document.getElementById('ask-title').textContent === 'Start a new event?'")
+        text = pg.inner_text('#ask-text'); pg.click('#ask-yes')
+        st = pg.evaluate("[_event.name, _event.files.length]")
+        check('a new name over an old event asks, then starts a clean list', q == 'Is this a new event?' and '1 file' in text and 'Santos Wedding' in text and st == ['Cruz Debut', 0], f'{q} | {text[:60]} | {st}')
+        # The old name cleared first, then the new one typed
+        pg.evaluate("_eventAdd({ kind: 'photo', event: _event.started }, 'https://test/2.jpg')"); pg.wait_for_timeout(200)
+        pg.evaluate("document.getElementById('admin-saved').textContent = ''; _eventNameWas = 'Cruz Debut'; setEventName(''); eventNameTyped()"); said = pg.evaluate("document.getElementById('admin-saved').textContent")
+        pg.evaluate("_eventNameWas = _event.name; setEventName('Reyes Party'); eventNameTyped()"); q = asked(pg); pg.click('#ask-yes')
+        pg.wait_for_function("document.getElementById('ask-title').textContent === 'Start a new event?'"); pg.click('#ask-yes'); st = pg.evaluate("[_event.name, _event.files.length]")
+        check('clearing the old name first asks too; Admin says Saved', q == 'Is this a new event?' and said == 'Saved' and st == ['Reyes Party', 0], f'{q} {said} {st}')
+        # Name typed, then straight to the button (an iPad keeps the box active)
+        pg.evaluate("_eventAdd({ kind: 'photo', event: _event.started }, 'https://test/3.jpg')"); pg.wait_for_timeout(200)
+        pg.evaluate("renderAdminPanel(); openAdminForTest()".replace('openAdminForTest()', "document.getElementById('admin-modal').style.display = 'flex'; document.getElementById('admin-panel').style.display = 'block'; document.querySelector('.admin-tab[data-admin-tab=sharing]').click()"))
+        pg.focus('#event-name'); pg.evaluate("setEventName('Lim Wedding'); startNewEvent()"); pg.wait_for_function("document.getElementById('ask-title').textContent === 'Start a new event?'")
+        old = pg.inner_text('#ask-text'); pg.click('#ask-yes'); st = pg.evaluate("[_event.name, _event.files.length]"); pg.wait_for_timeout(600)
+        check('name typed, then Start a new event: the name goes to the new event', 'Reyes Party' in old and st == ['Lim Wedding', 0], f'{old[:60]} {st}')
+        # Nothing listed yet, but a photo is still uploading
+        pg.evaluate("_outboxAdd({ kind: 'photo', event: _event.started, path: '2026-12-25/0df83587-e686-405e-b216-197da12cad56.jpg', contentType: 'image/jpeg', blob: new Blob(['x'], { type: 'image/jpeg' }) }, true)"); pg.wait_for_timeout(300)
+        pg.evaluate("startNewEvent()"); q1 = pg.inner_text('#ask-text') if asked(pg) else ''; pg.click('#ask-no'); pg.wait_for_timeout(600)
+        pg.evaluate("_eventNameWas = _event.name; setEventName('Uy Debut'); eventNameTyped()"); q2 = asked(pg)
+        pg.reload(); pg.wait_for_timeout(500); kept = pg.evaluate("_event.name")
+        check('files still uploading count too; a refresh during the question keeps the old name', 'still uploading' in q1 and q2 == 'Is this a new event?' and kept == 'Lim Wedding', f'{q1} | {q2} | {kept}')
+        pg.evaluate("_eventAdd({ kind: 'photo', event: 1 }, 'https://test/late.jpg')"); pg.wait_for_timeout(200)
+        check('a late upload from the old event stays out of the new one', pg.evaluate("_event.files.length") == 0)
+        n = pg.evaluate("""async () => { await _eventAdd({ kind: 'photo', event: _event.started }, 'https://test/a.jpg');
+          localStorage.setItem('hb_event', JSON.stringify({ ..._event, saved: _event.saved + 5, files: [..._event.files, { k: 'photo', u: 'https://test/tab2.jpg', t: 1 }] }));
+          await _eventAdd({ kind: 'photo', event: _event.started }, 'https://test/b.jpg'); return _event.files.length; }""")
+        check('files added in a second tab are kept', n == 3, str(n))
+        pg.context.close()
+        ctx = b.new_context(timezone_id='Asia/Manila', service_workers='block'); pg = ctx.new_page(); pg.goto(BASE)
+        same = pg.evaluate("(() => { const d = new Date(), p = n => String(n).padStart(2, '0'); return _guestFile('photo', new Blob(['x']), 'image/jpeg', 'jpg').path.startsWith(`${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}/`); })()")
+        check('files go in a folder with the iPad’s own date', same)
+        ctx.close()
+
+    @scenario('v6.8 — Telegram status tells the truth')
+    def _():
+        pg = new_page(b)
+        line = lambda: pg.evaluate("document.getElementById('tg-outbox').textContent")
+        pg.evaluate("localStorage.removeItem('hb_tg_chat_id'); TELEGRAM_CHAT_ID = ''; _tgOutboxStatus(0)"); off = line()
+        pg.evaluate("TELEGRAM_CHAT_ID = '-100123'; 0")
+        def answer(status, text):
+            pg.unroute('https://api.telegram.org/**')
+            pg.route('https://api.telegram.org/**', lambda route: route.fulfill(status=status, content_type='application/json', body=json.dumps({'ok': False, 'description': text})))
+        send = "_outboxAdd({ method: 'sendDocument', field: 'document', filename: 'a.jpg', caption: '', blob: new Blob(['x'], { type: 'image/jpeg' }) })"
+        answer(401, 'Unauthorized'); pg.evaluate(send); pg.wait_for_timeout(1500); token = line()
+        answer(413, 'Request Entity Too Large'); pg.evaluate("_tgPumpNow()"); pg.wait_for_timeout(1500); lost = line()
+        check('Telegram off, wrong token and too large each say so', 'not set up' in off and '1 file waiting' in token and 'Bot Token' in token and 'could not be sent' in lost, f'{off} | {token} | {lost}')
+        pg.context.close()
+        # Guest storage refuses files while the internet is fine
+        pg = new_page(b); refuse = lambda route: route.fulfill(status=402, content_type='application/json', body='{"message":"exceeded"}')
+        pg.route('https://*.supabase.co/**', refuse)
+        pg.evaluate("_outboxAdd({ guest: true, kind: 'photo', event: 1, path: '2026-12-25/0df83587-e686-405e-b216-197da12cad56.jpg', contentType: 'image/jpeg', blob: new Blob(['x'], { type: 'image/jpeg' }) }).then(() => _tgPumpNow())"); pg.wait_for_timeout(1500)
+        said = pg.evaluate("document.getElementById('tg-outbox').textContent"); pg.unroute('https://*.supabase.co/**', refuse); pg.evaluate("_tgPumpNow()"); pg.wait_for_timeout(1500)
+        after = pg.evaluate("document.getElementById('tg-outbox').textContent")
+        check('storage refusing files is named, not blamed on the internet', '1 file waiting' in said and 'error 402' in said and 'internet' not in said and after == 'Everything has been sent.', f'{said} | {after}')
+        pg.context.close()
+        # Chat ID emptied by accident: the copies wait and go out once it's back
+        pg = new_page(b)
+        pg.evaluate("TELEGRAM_CHAT_ID = ''; _tgArchive(new Blob(['x'], { type: 'image/jpeg' }), 'sendDocument', 'photo', '', 'single')"); pg.wait_for_timeout(1500)
+        held = pg.evaluate("document.getElementById('tg-outbox').textContent"); none = len(pg.tg_bodies)
+        pg.evaluate("TELEGRAM_CHAT_ID = '-100123'; _tgPumpNow()"); pg.wait_for_timeout(1500)
+        check('Chat ID missing: copies wait on the iPad, and go out when it is back', none == 0 and '1 file waiting' in held and 'Chat ID is missing' in held and len(pg.tg_bodies) == 1, f'{held} {len(pg.tg_bodies)}')
+        pg.context.close()
+        # Storage down with a full evening waiting for it: the Telegram copies still go
+        pg = new_page(b); pg.sb['fail'] = 10 ** 6
+        pg.evaluate("""async () => { for (let i = 0; i < 12; i++) await _outboxTx('readwrite', s => s.add({ guest: true, kind: 'photo', contentType: 'image/jpeg', path: `2026-01-01/${i}.jpg`, buf: new ArrayBuffer(9), type: 'image/jpeg' }));
+          await _outboxTx('readwrite', s => s.add({ method: 'sendDocument', field: 'document', filename: 'copy.jpg', caption: '', buf: new ArrayBuffer(9), type: 'image/jpeg' })); _tgPump(); }""")
+        for _ in range(20):
+            if pg.tg_bodies: break
+            pg.wait_for_timeout(250)
+        check('storage down: its waiting files do not hold up the Telegram copy', len(pg.tg_bodies) == 1, f'{len(pg.tg_bodies)} sent in 5 s')
+        pg.context.close()
+
+    @scenario('v6.8 — a guest file survives a refresh in the middle of its upload')
+    def _():
+        pg = new_page(b)
+        hang = {'on': True}; got = []
+        def slow(route):
+            if hang['on']: return
+            got.append(route.request.url); route.fulfill(status=200, content_type='application/json', body='{"Key":"k"}')
+        pg.unroute('https://*.supabase.co/**'); pg.route('https://*.supabase.co/**', slow)
+        start(pg, 'single'); capture(pg); to_save_screen(pg); pg.wait_for_timeout(1000)
+        hang['on'] = False; pg.reload()
+        for _ in range(40):
+            if got and pg.evaluate("_event.files.length") >= 1: break
+            pg.wait_for_timeout(500)
+        check('photo still uploads after the refresh, and is in the event once', len(got) == 1 and pg.evaluate("_event.files.length") == 1 and pg.evaluate("_outboxIds().then(i => i.length)") == 0, str(got))
+        pg.context.close()
+
+    @scenario('v6.8 — phone page: photos too, storage trouble, foreign links')
+    def _():
+        import base64
+        jpg = base64.b64decode('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAAA//EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AN//Z')
+        path = '2026-12-18/0df83587-e686-405e-b216-197da12cad56.jpg'
+        ctx = b.new_context(**p.devices['iPhone 13'])
+        ctx.add_init_script("navigator.canShare = () => true; navigator.share = async d => { window.__shared = d.files.map(f => [f.name, f.type]); };")
+        pg = ctx.new_page(); state = {'status': 200}
+        pg.route('https://*.supabase.co/**', lambda route: route.fulfill(status=state['status'], content_type='image/jpeg' if state['status'] == 200 else 'application/json', body=jpg if state['status'] == 200 else '{"error":"x"}'))
+        url = BASE.rstrip('/') + '/save.html?t=photo&f=' + path
+        pg.goto(url); pg.wait_for_function("!document.getElementById('save').disabled", timeout=15000)
+        label, title, hint = pg.inner_text('#save'), pg.inner_text('h1'), pg.inner_text('#hint')
+        pg.click('#save'); pg.wait_for_timeout(300)
+        check('iPhone: the photo saves to Photos like the GIF and video', label == 'Save to Photos' and title == 'Your photo' and 'Save Image' in hint and pg.evaluate('window.__shared') == [['PNG-Booth-Photo-2026-12-18.jpg', 'image/jpeg']], f'{label} | {title} | {hint}')
+        state['status'] = 503; pg.goto(url); pg.wait_for_function("document.getElementById('save').textContent === 'Try again'", timeout=15000)
+        down = pg.inner_text('h1')
+        state['status'] = 404; pg.goto(url); pg.wait_for_function("/available/.test(document.querySelector('h1').textContent)", timeout=15000)
+        check('storage down says try again; a deleted file says it is gone', 'can’t load right now' in down and pg.inner_text('#hint') == '', down)
+        state['status'] = 200; pg.goto(url.replace('t=photo', 't=video').replace('.jpg', '.webm')); pg.wait_for_function("getComputedStyle(document.getElementById('media')).display === 'none'", timeout=15000); pg.wait_for_function("!document.getElementById('save').disabled", timeout=15000); pg.wait_for_timeout(300)
+        check('a video this phone cannot play can still be saved', pg.inner_text('#save') in ('Save to Photos', 'Download') and 'can’t' not in pg.inner_text('h1'), pg.inner_text('#save') + ' | ' + pg.inner_text('h1'))
+        pg.goto(BASE + '?photo=' + 'https://evil.example/x.jpg'); pg.wait_for_function("location.pathname.endsWith('save.html')", timeout=10000)
+        check('a link to someone else’s file is refused', 'doesn’t work' in pg.inner_text('h1'), pg.inner_text('h1'))
+        ctx.close()
+
+    @scenario('v6.8 — two tabs of the booth warn each other')
+    def _():
+        pg = new_page(b)
+        two = pg.context.new_page(); two.goto(BASE); two.wait_for_timeout(800)
+        texts = [t.evaluate("document.getElementById('toast').textContent") for t in (pg, two)]
+        check('a second tab warns on both', all('two tabs' in t for t in texts), str(texts))
+        pg.context.close()
 
     @scenario('H5 + M5 — brand and favicon')
     def _():
