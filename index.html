@@ -1402,7 +1402,19 @@
     .layout-grid.cols-4 .layout-card { aspect-ratio: auto; }
     .layout-grid.cols-4 .icon-cell { min-width: 40px !important; min-height: 16px !important; }
     @media (min-width: 740px) and (orientation: portrait) {
-      .layout-grid.cols-4 .layout-card { min-height: 190px; }
+      .layout-grid.cols-4 .layout-card { height: max(190px, 19.5vw); }
+    }
+    /* One layout on: a card about as big as with two, centered, not the full width */
+    .layout-grid.cols-1 { width: 50%; }
+    /* iPad: the home screen never scrolls. When the logo, cards and Start don't
+       all fit, the cards give up height (and the strip icons inside them). */
+    @media (min-width: 740px) and (min-height: 600px) {
+      #home > .home-grid-wrap { display: flex; flex-shrink: 1; min-height: 0; }
+      .layout-grid { grid-auto-rows: minmax(0, 1fr); }
+      .layout-grid .layout-card { width: 100%; min-height: 0; max-height: 100%; }
+      .icon-strip { min-height: 0; }
+      .icon-strip .icon-cell { height: 26px !important; min-height: 6px !important; }
+      .layout-grid.cols-4 .icon-strip .icon-cell { height: 16px !important; min-height: 6px !important; }
     }
   </style>
 </head>
@@ -1496,7 +1508,7 @@
   <button class="start-btn" onclick="startBooth()"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="6 3 20 12 6 21 6 3" fill="currentColor"/></svg>Start session</button>
 
   <div class="home-foot" style="display:flex;align-items:center;justify-content:center;gap:12px;margin-top:4px">
-    <span style="font-size:0.6rem;color:var(--muted);letter-spacing:0.1em">v6.6</span>
+    <span style="font-size:0.6rem;color:var(--muted);letter-spacing:0.1em">v6.7</span>
   </div>
 </div>
 
@@ -7192,6 +7204,7 @@ document.getElementById('all').onclick = async function () {
     else cols = window.innerWidth >= 740 ? 4 : (isWide ? 3 : 2);
     grid.style.gridTemplateColumns = 'repeat(' + cols + ', minmax(0, 1fr))';
     grid.classList.toggle('cols-4', cols === 4);
+    grid.classList.toggle('cols-1', cols === 1);
   }
   function _syncEnabledLayoutsUI() {
     document.querySelectorAll('#layout-toggles input[data-layout]').forEach(cb => {

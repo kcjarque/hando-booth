@@ -434,6 +434,30 @@ with sync_playwright() as p:
                   r['w300'] > r['w100'] * 1.2 and r['left'] >= 0 and r['right'] <= r['vw'] and r['start'] <= size[1] and r['scroll'] <= 0, json.dumps(r))
             pg.context.close()
 
+    @scenario('Feedback — home never scrolls, whatever layouts are on')
+    def _():
+        for size in (PORTRAIT, LANDSCAPE, (820, 1070), (744, 1023), (1133, 634)):  # last three: Safari's bars showing
+            pg = new_page(b, size)
+            r = pg.evaluate("""async () => {
+              const c = document.createElement('canvas'); c.width = 900; c.height = 300;
+              c.getContext('2d').fillRect(0, 0, 900, 300); applyHomeLogo(c.toDataURL());
+              await document.querySelector('.logo-wrap img').decode();
+              const box = s => document.querySelector(s).getBoundingClientRect(), home = document.getElementById('home'), bad = [];
+              let one;
+              for (const pct of [100, 300]) for (let n = 1; n <= ALL_LAYOUTS.length; n++) {
+                _enabledLayouts = ALL_LAYOUTS.slice(0, n); applyEnabledLayouts(); setLogoScale(pct);
+                await new Promise(r => requestAnimationFrame(r));
+                const cards = [...document.querySelectorAll('.layout-card')].filter(c => c.style.display !== 'none');
+                const low = Math.max(...cards.map(c => c.getBoundingClientRect().bottom));
+                const spills = cards.some(c => c.lastElementChild.getBoundingClientRect().bottom > c.getBoundingClientRect().bottom || c.firstElementChild.getBoundingClientRect().top < c.getBoundingClientRect().top);
+                if (home.scrollHeight > home.clientHeight || box('.logo-wrap').top < 0 || box('.start-btn').bottom > innerHeight || low > box('.start-btn').top || spills) bad.push(n + ' layouts, logo ' + pct + '%');
+                if (n === 1) one = cards[0].getBoundingClientRect().width / innerWidth;
+              }
+              return { bad, one: +one.toFixed(2) };
+            }""")
+            check(f'home fits with 1 to 7 layouts on, {size[0]}x{size[1]}', not r['bad'] and r['one'] < 0.55, json.dumps(r))
+            pg.context.close()
+
     @scenario('v6.3 — sound and Start survive a stuck iPad audio context')
     def _():
         import base64, io, struct, wave

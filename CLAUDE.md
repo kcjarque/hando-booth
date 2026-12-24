@@ -136,6 +136,9 @@ If a filter is changed before a previous render completes, both renders run conc
 - The iPad is asked to keep the booth's data (`storage.persist()`) and the screen stays awake while the booth is open.
 - **Tests**: `tests/regression.py` (features), `tests/robustness.py` (failures: outage, sleep, full storage, 40 guests; about 12 min), `sh tests/webkit/run.sh` (a full session in Safari's engine; needs swiftc, not Xcode). Run all three before a push.
 
+### 36. v6.7 — home screen never scrolls on an iPad (2026-12-24)
+- With one layout on, its card was a full-width square (about 770 px) and pushed the logo and Start off the screen; four layouts did the same. One card is now half the width (`.cols-1`), and on iPads (`min-width: 740px` and `min-height: 600px`) `.home-grid-wrap` is the only part of #home that shrinks: cards lose height, then the strip icons inside them. Do not put a fixed `min-height` on the cards again; it brings the scrolling back.
+
 ---
 
 ## Architecture
