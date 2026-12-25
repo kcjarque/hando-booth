@@ -1,5 +1,5 @@
 # Three-sided review: v6.8
-Date: 2026-12-25 · Baseline: v6.7 (commit 313e57b, live) → v6.8 (branch `team-v68`) · **Not deployed**
+Date: 2026-12-25 · Baseline: v6.7 (commit 313e57b, live) → v6.8 (branch `team-v68`) · Deployed 2026-12-25 on the owner's yes, before the iPad check below
 
 Three people looked at the booth: a **user** (a lola with a child, a hurried group, guests on their phones, the booth owner), a **tester** for each half of the app, and the **developer** who fixed what they proved. Then the user and both testers checked the fixed version again and scored it.
 
